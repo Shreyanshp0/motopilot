@@ -41,17 +41,26 @@ def _normalize_dt(dt: datetime | None) -> datetime | None:
     return dt.astimezone(UTC)
 
 
+# Allow small clock skew before treating a future timestamp as untrusted/stale.
+MAX_FUTURE_SKEW_SECONDS = 5.0
+
+
 def assess_freshness(
     timestamp: datetime | None,
     max_age_seconds: int,
     now: datetime | None = None,
     has_partial_gaps: bool = False,
 ) -> tuple[FreshnessStatus, float | None]:
-    """Classify snapshot freshness without inventing missing timestamps."""
+    """Classify snapshot freshness without assuming missing or future timestamps are fresh."""
     if timestamp is None:
-        return (FreshnessStatus.PARTIAL if has_partial_gaps else FreshnessStatus.FRESH), None
+        return (FreshnessStatus.PARTIAL if has_partial_gaps else FreshnessStatus.STALE), None
     current = now or datetime.now(UTC)
-    age = max(0.0, (current - _normalize_dt(timestamp)).total_seconds())  # type: ignore[operator]
+    norm_ts = _normalize_dt(timestamp)
+    assert norm_ts is not None
+    delta = (current - norm_ts).total_seconds()
+    if delta < -MAX_FUTURE_SKEW_SECONDS:
+        return FreshnessStatus.STALE, round(delta, 3)
+    age = max(0.0, delta)
     if age > max_age_seconds:
         return FreshnessStatus.STALE, round(age, 3)
     if has_partial_gaps:

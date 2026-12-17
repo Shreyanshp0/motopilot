@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from datetime import UTC, datetime
 from typing import Any
 
 from laptop.core.execution_service import ExecutionService
@@ -112,6 +115,7 @@ class SystemWorker(BaseWorker):
                 summary=f"{op_id} failed: {result.error}",
                 details={"error": result.error},
             )
+        details: dict[str, Any]
         try:
             parsed = json.loads(result.stdout)
         except json.JSONDecodeError:
@@ -124,6 +128,14 @@ class SystemWorker(BaseWorker):
                 details = parsed
             else:
                 details = {"value": parsed}
+
+        available = sorted(k for k, v in details.items() if v is not None)
+        missing = sorted(k for k, v in details.items() if v is None)
+        details.setdefault("source", "local")
+        details.setdefault("freshness", FreshnessStatus.FRESH.value)
+        details.setdefault("timestamp", datetime.now(UTC).isoformat())
+        details.setdefault("available_metrics", available)
+        details.setdefault("missing_metrics", missing)
         return DiagnosticFinding(
             component=op_id,
             status="ok",
@@ -150,8 +162,15 @@ class SystemWorker(BaseWorker):
         if self._phonebox is None:
             return None
         try:
-            snap = asyncio.run(self._phonebox.get_telemetry_snapshot())
-        except PhoneBoxError as exc:
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                snap = asyncio.run(self._phonebox.get_telemetry_snapshot())
+            else:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    fut = pool.submit(asyncio.run, self._phonebox.get_telemetry_snapshot())
+                    snap = fut.result(timeout=self._phonebox.timeout_seconds + 1.0)
+        except (PhoneBoxError, FuturesTimeoutError) as exc:
             logger.warning("PhoneBox telemetry unavailable, falling back to local /proc: %s", exc)
             return None
         if snap.freshness in (FreshnessStatus.UNAVAILABLE, FreshnessStatus.STALE):
@@ -161,14 +180,21 @@ class SystemWorker(BaseWorker):
 
     @staticmethod
     def _finding_from_phonebox(op_id: str, snap: TelemetrySnapshot) -> DiagnosticFinding | None:
-        meta = {
-            "source": "phonebox",
-            "freshness": snap.freshness.value,
-            "timestamp": snap.timestamp.isoformat() if snap.timestamp else None,
-            "age_seconds": snap.age_seconds,
-        }
+        def _with_meta(payload: dict[str, Any]) -> dict[str, Any]:
+            available = sorted(k for k, v in payload.items() if v is not None)
+            missing = sorted(k for k, v in payload.items() if v is None)
+            return {
+                **payload,
+                "source": "phonebox",
+                "freshness": snap.freshness.value,
+                "timestamp": snap.timestamp.isoformat() if snap.timestamp else None,
+                "age_seconds": snap.age_seconds,
+                "available_metrics": available,
+                "missing_metrics": missing,
+            }
+
         if op_id == OP_SYSTEM_CPU and snap.cpu.utilization_percent is not None:
-            details = {**snap.cpu.model_dump(), **meta}
+            details = _with_meta(snap.cpu.model_dump())
             return DiagnosticFinding(
                 component=op_id,
                 status="ok",
@@ -176,13 +202,14 @@ class SystemWorker(BaseWorker):
                 details=details,
             )
         if op_id == OP_SYSTEM_MEMORY and snap.memory.total_bytes is not None:
-            details = {
-                **snap.memory.model_dump(),
-                "swap_used_bytes": snap.swap.used_bytes,
-                "swap_total_bytes": snap.swap.total_bytes,
-                "swap_usage_percent": snap.swap.usage_percent,
-                **meta,
-            }
+            details = _with_meta(
+                {
+                    **snap.memory.model_dump(),
+                    "swap_used_bytes": snap.swap.used_bytes,
+                    "swap_total_bytes": snap.swap.total_bytes,
+                    "swap_usage_percent": snap.swap.usage_percent,
+                }
+            )
             return DiagnosticFinding(
                 component=op_id,
                 status="ok",
@@ -193,7 +220,7 @@ class SystemWorker(BaseWorker):
                 details=details,
             )
         if op_id == OP_SYSTEM_UPTIME and snap.uptime_seconds is not None:
-            details = {"uptime_seconds": snap.uptime_seconds, **meta}
+            details = _with_meta({"uptime_seconds": snap.uptime_seconds})
             return DiagnosticFinding(
                 component=op_id,
                 status="ok",

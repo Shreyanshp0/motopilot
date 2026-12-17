@@ -32,8 +32,19 @@ integrations:
 
 - Binary GiB conversion: `1 GiB = 1024^3 = 1,073,741,824 bytes` (`GIB_TO_BYTES`).
 - Missing/null sensor values remain `None` (never coerced to `0`).
-- `FreshnessStatus`: `fresh`, `stale` (`age > snapshot_max_age_seconds`), `partial` (missing core fields), or `unavailable` (missing `pc`).
+- `FreshnessStatus`: `fresh`, `stale` (`age > snapshot_max_age_seconds`, missing timestamp, or future timestamp > 5s skew), `partial` (missing core fields), or `unavailable` (missing `pc`).
+- Every diagnostic finding includes `source` (`phonebox` or `local`), `freshness`, `timestamp`, `available_metrics`, and `missing_metrics`.
 - When PhoneBox is unavailable or stale, `SystemWorker` falls back to MotoPilot's isolated `NativeRunner` (`/proc` collectors). `system.resources.os_info` always runs locally.
+
+## Live Host Verification
+
+On a host with PhoneBox Agent listening on `127.0.0.1:8765`:
+
+```bash
+curl -s http://127.0.0.1:8765/api/state | python3 -m json.tool | head -n 30
+curl -s "http://127.0.0.1:8765/api/procs?top=10" | python3 -m json.tool | head -n 30
+MOTOPILOT_TEST_LIVE_PHONEBOX=1 .venv/bin/pytest tests/test_phonebox_live.py -v
+```
 
 ## Future SSE Integration
 

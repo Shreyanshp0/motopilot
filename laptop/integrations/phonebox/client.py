@@ -82,6 +82,10 @@ class PhoneBoxClient:
     def base_url(self) -> str:
         return self._base_url
 
+    @property
+    def timeout_seconds(self) -> float:
+        return self._timeout
+
     async def _get_json(self, path: str, params: dict[str, str | int] | None = None) -> Any:
         if path not in ALLOWED_GET_PATHS:
             raise PhoneBoxSecurityError(f"Forbidden PhoneBox endpoint: {path!r}")

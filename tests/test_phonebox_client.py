@@ -131,6 +131,38 @@ class TestPhoneBoxClientAndMapper(unittest.TestCase):
         self.assertEqual(snap_stale.freshness, FreshnessStatus.STALE)
         self.assertEqual(snap_stale.gpus, [])
 
+        # Missing timestamp must NOT be treated as FRESH
+        state_no_ts = PhoneBoxStateResponse.model_validate(
+            {"pc": {"cpuPct": 10.0, "ramUsedGb": 4.0, "ramTotalGb": 16.0, "uptimeSec": 100.0}}
+        )
+        snap_no_ts = map_state_to_snapshot(state_no_ts, max_age_seconds=5)
+        self.assertEqual(snap_no_ts.freshness, FreshnessStatus.STALE)
+
+        # Future timestamp beyond skew tolerance must be treated as STALE
+        future_ts = datetime.now(UTC) + timedelta(hours=1)
+        state_future = PhoneBoxStateResponse.model_validate(
+            {
+                "pc": {
+                    "ts": future_ts.isoformat(),
+                    "cpuPct": 10.0,
+                    "ramUsedGb": 4.0,
+                    "ramTotalGb": 16.0,
+                    "uptimeSec": 100.0,
+                }
+            }
+        )
+        snap_future = map_state_to_snapshot(state_future, max_age_seconds=5)
+        self.assertEqual(snap_future.freshness, FreshnessStatus.STALE)
+
+        # Invalid timestamp rejected with PhoneBoxPayloadError
+        c_bad_ts = PhoneBoxClient(
+            transport=_mock_transport(
+                lambda _r: httpx.Response(200, json={"pc": {"ts": "not-a-timestamp"}})
+            )
+        )
+        with self.assertRaises(PhoneBoxPayloadError):
+            asyncio.run(c_bad_ts.get_state())
+
     def test_error_handling_security_and_processes(self) -> None:
         # Malformed JSON
         c_bad_json = PhoneBoxClient(
@@ -278,6 +310,57 @@ class TestSystemWorkerWithPhoneBox(unittest.TestCase):
             )
             self.assertEqual(task.state, TaskState.COMPLETED)
             self.assertEqual(len(task.diagnostics), 4)
+            by_comp_down = {f.component: f for f in task.diagnostics}
+            self.assertEqual(by_comp_down["system.resources.cpu"].details["source"], "local")
+            self.assertIn("available_metrics", by_comp_down["system.resources.cpu"].details)
+            db.close()
+
+        # Stale PhoneBox snapshot must NOT override local fallback
+        stale_payload = {
+            "pc": {
+                "ts": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+                "cpuPct": 99.9,
+                "ramUsedGb": 15.0,
+                "ramTotalGb": 16.0,
+                "uptimeSec": 10.0,
+            }
+        }
+        pb_stale = PhoneBoxClient(
+            snapshot_max_age_seconds=5,
+            transport=_mock_transport(
+                lambda _r: httpx.Response(200, content=json.dumps(stale_payload).encode("utf-8"))
+            ),
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orch, db = self._build(tmpdir, pb_stale)
+            task, _ = orch.submit_and_run(
+                TaskRequest(
+                    request_id="pb-sys-stale",
+                    source=TaskSource.API,
+                    intent="check_cpu_usage",
+                    parameters={"sample_interval_ms": 100},
+                )
+            )
+            self.assertEqual(task.state, TaskState.COMPLETED)
+            self.assertEqual(task.diagnostics[0].details["source"], "local")
+            db.close()
+
+        # Inside a running event loop, SystemWorker still succeeds without RuntimeError
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orch, db = self._build(tmpdir, pb_ok)
+
+            async def _run_in_loop() -> None:
+                task, _ = orch.submit_and_run(
+                    TaskRequest(
+                        request_id="pb-in-loop",
+                        source=TaskSource.API,
+                        intent="check_cpu_usage",
+                    )
+                )
+                self.assertEqual(task.state, TaskState.COMPLETED)
+                self.assertEqual(task.diagnostics[0].details["source"], "phonebox")
+
+            asyncio.run(_run_in_loop())
             db.close()
 
 
