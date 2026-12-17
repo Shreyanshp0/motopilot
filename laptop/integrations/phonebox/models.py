@@ -20,8 +20,11 @@ class PhoneBoxGpu(BaseModel):
 
     name: str | None = None
     utilPct: float | None = None
+    util: float | None = None
     tempC: float | None = None
+    temp: float | None = None
     powerW: float | None = None
+    power: float | None = None
     vramUsedGb: float | None = None
     vramTotalGb: float | None = None
 
@@ -43,17 +46,23 @@ class PhoneBoxPcState(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     ts: datetime | None = None
+    # Live PhoneBox fields: cpu, cpuName, cpuTemp, netDownBps, netUpBps, gpu, gpus[]
+    cpu: float | None = None
     cpuPct: float | None = None
     cpuTemp: float | None = None
     cpuPower: float | None = None
+    cpuName: str | None = None
     cpuModel: str | None = None
     ramUsedGb: float | None = None
     ramTotalGb: float | None = None
     swapUsedGb: float | None = None
     swapTotalGb: float | None = None
     uptimeSec: float | None = None
+    netDownBps: float | None = None
+    netUpBps: float | None = None
     netDown: float | None = None
     netUp: float | None = None
+    gpu: PhoneBoxGpu | None = None
     gpus: list[PhoneBoxGpu] | None = None
     disks: list[PhoneBoxDisk] | None = None
 
@@ -130,8 +139,10 @@ class DiskTelemetry(BaseModel):
 
 
 class NetworkTelemetry(BaseModel):
-    download_rate: float | None = None
-    upload_rate: float | None = None
+    """Network throughput in bytes/second (not bits/second)."""
+
+    download_bytes_per_sec: float | None = None
+    upload_bytes_per_sec: float | None = None
 
 
 class TelemetrySnapshot(BaseModel):

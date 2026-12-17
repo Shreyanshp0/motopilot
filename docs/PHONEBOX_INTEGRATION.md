@@ -6,8 +6,8 @@ MotoPilot consumes telemetry from an existing local **PhoneBox Agent** (`https:/
 
 | Endpoint | Purpose | Client Method |
 | :--- | :--- | :--- |
-| `GET /api/state` | System snapshot under `pc` (`cpuPct`, `cpuTemp`, `cpuPower`, `cpuModel`, `ramUsedGb`, `ramTotalGb`, `swapUsedGb`, `swapTotalGb`, `uptimeSec`, `netDown`, `netUp`, `gpus`, `disks`) | `PhoneBoxClient.get_state()` / `get_telemetry_snapshot()` |
-| `GET /api/procs?top={limit}` | Bounded process group list (`1 <= limit <= 200`) | `PhoneBoxClient.get_processes(limit)` |
+| `GET /api/state` | System snapshot under `pc` (`cpu`, `cpuName`, `cpuTemp`, `cpuPower`, `ramUsedGb`, `ramTotalGb`, `swapUsedGb`, `swapTotalGb`, `uptimeSec`, `netDownBps`, `netUpBps`, `gpu`, `gpus[]`, `disks[]`) | `PhoneBoxClient.get_state()` / `get_telemetry_snapshot()` |
+| `GET /api/procs?top={limit}` | Bounded process group list (`total`, `groups[]`, `1 <= limit <= 200`) | `PhoneBoxClient.get_processes(limit)` |
 | `GET /api/procs/detail?name={name}` | Process details for a group (no CLI args logged) | `PhoneBoxClient.get_process_detail(name)` |
 
 Forbidden endpoints (`/api/procs/kill`, `/api/apps/open`, `/api/run/*`) and all non-`GET` methods are rejected by `PhoneBoxClient`.

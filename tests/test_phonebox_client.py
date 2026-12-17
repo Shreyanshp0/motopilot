@@ -75,6 +75,62 @@ class TestPhoneBoxClientAndMapper(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_workers_config(cfg)
 
+    def test_live_schema_mapping_and_gpu_deduplication(self) -> None:
+        now = datetime.now(UTC)
+        live_payload = {
+            "ts": now.isoformat(),
+            "pc": {
+                "ts": now.isoformat(),
+                "cpu": 18.4,
+                "cpuName": "AMD Ryzen 5 5500U with Radeon Graphics",
+                "cpuTemp": 52.5,
+                "ramUsedGb": 6.0,
+                "ramTotalGb": 16.0,
+                "swapUsedGb": 0.5,
+                "swapTotalGb": 8.0,
+                "uptimeSec": 5400.0,
+                "netDownBps": 204800.0,
+                "netUpBps": 40960.0,
+                "gpu": {"name": "AMD Radeon Graphics", "utilPct": 9.0, "vramTotalGb": 2.0},
+                "gpus": [
+                    {"name": "AMD Radeon Graphics", "utilPct": 9.0, "vramTotalGb": 2.0},
+                    {"name": "Secondary", "utilPct": None},
+                ],
+                "disks": [{"mount": "/", "usedGb": 120.0, "totalGb": 476.0, "pct": 25.2}],
+            },
+        }
+        client = PhoneBoxClient(
+            base_url="http://127.0.0.1:8765",
+            transport=_mock_transport(lambda _r: httpx.Response(200, json=live_payload)),
+        )
+        snap = asyncio.run(client.get_telemetry_snapshot())
+        self.assertEqual(snap.freshness, FreshnessStatus.FRESH)
+        self.assertEqual(snap.cpu.utilization_percent, 18.4)
+        self.assertEqual(snap.cpu.model_name, "AMD Ryzen 5 5500U with Radeon Graphics")
+        self.assertEqual(snap.cpu.temperature_c, 52.5)
+        self.assertEqual(snap.network.download_bytes_per_sec, 204800.0)
+        self.assertEqual(snap.network.upload_bytes_per_sec, 40960.0)
+        self.assertEqual(snap.memory.used_bytes, 6 * GIB_TO_BYTES)
+        self.assertEqual(snap.memory.total_bytes, 16 * GIB_TO_BYTES)
+        self.assertEqual(snap.swap.used_bytes, round(0.5 * GIB_TO_BYTES))
+        self.assertEqual(snap.swap.total_bytes, 8 * GIB_TO_BYTES)
+        self.assertEqual(snap.uptime_seconds, 5400.0)
+        # `pc.gpu` and `pc.gpus[0]` refer to the same GPU -> deduplicated to 2 total
+        self.assertEqual(len(snap.gpus), 2)
+        self.assertEqual(snap.gpus[0].name, "AMD Radeon Graphics")
+        self.assertIsNone(snap.gpus[1].utilization_percent)
+        self.assertEqual(len(snap.disks), 1)
+        self.assertEqual(snap.disks[0].mount, "/")
+
+    def test_empty_procs_groups_response_is_valid(self) -> None:
+        c = PhoneBoxClient(
+            transport=_mock_transport(
+                lambda _r: httpx.Response(200, json={"total": 0, "groups": []})
+            )
+        )
+        groups = asyncio.run(c.get_processes(limit=40))
+        self.assertEqual(groups, [])
+
     def test_successful_state_mapping_and_unknown_fields_and_units(self) -> None:
         now = datetime.now(UTC)
         payload = {

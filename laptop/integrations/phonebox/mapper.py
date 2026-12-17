@@ -11,6 +11,7 @@ from laptop.integrations.phonebox.models import (
     GpuTelemetry,
     MemoryTelemetry,
     NetworkTelemetry,
+    PhoneBoxGpu,
     PhoneBoxStateResponse,
     SwapTelemetry,
     TelemetrySnapshot,
@@ -18,6 +19,8 @@ from laptop.integrations.phonebox.models import (
 
 # PhoneBox reports memory/disk capacities in binary GiB (1 GiB = 1024^3 bytes).
 GIB_TO_BYTES = 1024**3
+# Allow small clock skew before treating a future timestamp as untrusted/stale.
+MAX_FUTURE_SKEW_SECONDS = 5.0
 
 
 def gb_to_bytes(value_gb: float | None) -> int | None:
@@ -39,10 +42,6 @@ def _normalize_dt(dt: datetime | None) -> datetime | None:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
-
-
-# Allow small clock skew before treating a future timestamp as untrusted/stale.
-MAX_FUTURE_SKEW_SECONDS = 5.0
 
 
 def assess_freshness(
@@ -68,6 +67,38 @@ def assess_freshness(
     return FreshnessStatus.FRESH, round(age, 3)
 
 
+def _map_gpu(g: PhoneBoxGpu) -> GpuTelemetry:
+    return GpuTelemetry(
+        name=g.name,
+        utilization_percent=g.utilPct if g.utilPct is not None else g.util,
+        temperature_c=g.tempC if g.tempC is not None else g.temp,
+        power_w=g.powerW if g.powerW is not None else g.power,
+        vram_used_bytes=gb_to_bytes(g.vramUsedGb),
+        vram_total_bytes=gb_to_bytes(g.vramTotalGb),
+    )
+
+
+def _collect_gpus(
+    single_gpu: PhoneBoxGpu | None, gpu_list: list[PhoneBoxGpu] | None
+) -> list[GpuTelemetry]:
+    """Combine `pc.gpus[]` and `pc.gpu` without duplicating the same GPU."""
+    mapped: list[GpuTelemetry] = []
+    seen_keys: set[tuple[str | None, int | None]] = set()
+    for raw in gpu_list or []:
+        item = _map_gpu(raw)
+        key = (item.name, item.vram_total_bytes)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            mapped.append(item)
+    if single_gpu is not None:
+        item = _map_gpu(single_gpu)
+        key = (item.name, item.vram_total_bytes)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            mapped.append(item)
+    return mapped
+
+
 def map_state_to_snapshot(
     state: PhoneBoxStateResponse,
     max_age_seconds: int = 5,
@@ -82,24 +113,18 @@ def map_state_to_snapshot(
             freshness=FreshnessStatus.UNAVAILABLE,
         )
 
+    cpu_pct = pc.cpu if pc.cpu is not None else pc.cpuPct
+    cpu_model = pc.cpuName if pc.cpuName is not None else pc.cpuModel
+    net_down = pc.netDownBps if pc.netDownBps is not None else pc.netDown
+    net_up = pc.netUpBps if pc.netUpBps is not None else pc.netUp
+
     ts = _normalize_dt(pc.ts or state.ts or state.timestamp)
-    has_gaps = any(val is None for val in (pc.cpuPct, pc.ramUsedGb, pc.ramTotalGb, pc.uptimeSec))
+    has_gaps = any(val is None for val in (cpu_pct, pc.ramUsedGb, pc.ramTotalGb, pc.uptimeSec))
     freshness, age_seconds = assess_freshness(
         ts, max_age_seconds=max_age_seconds, now=now, has_partial_gaps=has_gaps
     )
 
-    gpus = [
-        GpuTelemetry(
-            name=g.name,
-            utilization_percent=g.utilPct,
-            temperature_c=g.tempC,
-            power_w=g.powerW,
-            vram_used_bytes=gb_to_bytes(g.vramUsedGb),
-            vram_total_bytes=gb_to_bytes(g.vramTotalGb),
-        )
-        for g in (pc.gpus or [])
-    ]
-
+    gpus = _collect_gpus(pc.gpu, pc.gpus)
     disks = [
         DiskTelemetry(
             mount=d.mount or d.name,
@@ -117,10 +142,10 @@ def map_state_to_snapshot(
         freshness=freshness,
         age_seconds=age_seconds,
         cpu=CpuTelemetry(
-            utilization_percent=pc.cpuPct,
+            utilization_percent=cpu_pct,
             temperature_c=pc.cpuTemp,
             power_w=pc.cpuPower,
-            model_name=pc.cpuModel,
+            model_name=cpu_model,
         ),
         memory=MemoryTelemetry(
             used_bytes=gb_to_bytes(pc.ramUsedGb),
@@ -135,8 +160,8 @@ def map_state_to_snapshot(
         gpus=gpus,
         disks=disks,
         network=NetworkTelemetry(
-            download_rate=pc.netDown,
-            upload_rate=pc.netUp,
+            download_bytes_per_sec=net_down,
+            upload_bytes_per_sec=net_up,
         ),
         uptime_seconds=pc.uptimeSec,
     )

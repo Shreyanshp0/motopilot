@@ -152,7 +152,9 @@ class PhoneBoxClient:
         if limit <= 0 or limit > 200:
             raise ValueError("limit must be between 1 and 200")
         data = await self._get_json("/api/procs", params={"top": limit})
-        items = data.get("procs", []) if isinstance(data, dict) else data
+        items = (
+            data.get("groups", data.get("procs", [])) if isinstance(data, dict) else data
+        )
         if not isinstance(items, list):
             raise PhoneBoxPayloadError("Expected process list from /api/procs")
         try:

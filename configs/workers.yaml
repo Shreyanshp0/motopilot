@@ -18,7 +18,7 @@ workers:
     enabled: false
     diagnostic_timeout_seconds: 15
   system:
-    enabled: false
+    enabled: true
     diagnostic_timeout_seconds: 15
   development:
     enabled: false

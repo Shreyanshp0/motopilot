@@ -173,7 +173,7 @@ class TestFastAPIApp(unittest.TestCase):
                 h = client.get("/health")
                 self.assertEqual(h.status_code, 200)
                 self.assertEqual(h.json()["status"], "ok")
-                self.assertEqual(h.json()["workers_registered"], 1)
+                self.assertEqual(h.json()["workers_registered"], 2)
                 self.assertEqual(h.json()["operations_registered"], 12)
                 self.assertTrue(container.operation_registry.is_frozen)
                 conn = container.worker_registry.get("connectivity")
@@ -181,7 +181,17 @@ class TestFastAPIApp(unittest.TestCase):
                     set(conn.declared_operations()),
                     {
                         op.operation_id
-                        for op in container.operation_registry.list_operations(worker="connectivity")
+                        for op in container.operation_registry.list_operations(
+                            worker="connectivity"
+                        )
+                    },
+                )
+                sys_worker = container.worker_registry.get("system")
+                self.assertEqual(
+                    set(sys_worker.declared_operations()),
+                    {
+                        op.operation_id
+                        for op in container.operation_registry.list_operations(worker="system")
                     },
                 )
 
@@ -192,6 +202,8 @@ class TestFastAPIApp(unittest.TestCase):
                 )
                 w = client.get("/workers", headers={"Authorization": "Bearer secret-token"})
                 self.assertEqual(w.status_code, 200)
+                worker_ids = {item["worker_id"] for item in w.json()}
+                self.assertEqual(worker_ids, {"connectivity", "system"})
 
                 oversized = client.post(
                     "/tasks",
