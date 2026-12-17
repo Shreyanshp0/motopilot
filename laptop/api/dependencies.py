@@ -1,0 +1,83 @@
+"""Application container and dependency providers for FastAPI routes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from fastapi import Request
+
+from laptop.core.config import AppConfig, load_app_config
+from laptop.core.execution_service import ExecutionService
+from laptop.core.operation_registry import OperationRegistry
+from laptop.core.orchestrator import Orchestrator
+from laptop.core.policy_engine import PolicyEngine
+from laptop.core.task_service import TaskService
+from laptop.execution.command_runner import CommandRunner
+from laptop.storage.approval_repository import ApprovalRepository
+from laptop.storage.audit_repository import AuditRepository
+from laptop.storage.database import Database
+from laptop.storage.task_repository import TaskRepository
+from laptop.workers.base import WorkerRegistry
+from laptop.workers.bluetooth import BluetoothWorker, register_bluetooth_operations
+
+
+@dataclass
+class AppContainer:
+    config: AppConfig
+    db: Database
+    operation_registry: OperationRegistry
+    worker_registry: WorkerRegistry
+    task_repo: TaskRepository
+    approval_repo: ApprovalRepository
+    audit_repo: AuditRepository
+    task_service: TaskService
+    orchestrator: Orchestrator
+
+
+def build_container(
+    config_dir: Path | str = Path("configs"),
+    db_path: Path | str = Path("data/motopilot.db"),
+) -> AppContainer:
+    config = load_app_config(config_dir)
+    db = Database(db_path)
+    db.migrate()
+
+    task_repo = TaskRepository(db)
+    approval_repo = ApprovalRepository(
+        db, default_ttl_seconds=config.permissions.approval.default_ttl_seconds
+    )
+    audit_repo = AuditRepository(db)
+
+    op_reg = OperationRegistry()
+    register_bluetooth_operations(op_reg)
+    op_reg.freeze()
+
+    policy = PolicyEngine(config.permissions)
+    runner = CommandRunner(op_reg)
+    exec_svc = ExecutionService(op_reg, policy, runner, approval_repo, audit_repo, task_repo)
+
+    worker_reg = WorkerRegistry()
+    bt_cfg = config.workers.workers.get("bluetooth")
+    if bt_cfg is not None and bt_cfg.enabled:
+        worker_reg.register(BluetoothWorker(exec_svc, op_reg))
+
+    task_svc = TaskService(task_repo, audit_repo)
+    orchestrator = Orchestrator(
+        worker_reg, policy, exec_svc, task_svc, task_repo, approval_repo, audit_repo
+    )
+    return AppContainer(
+        config=config,
+        db=db,
+        operation_registry=op_reg,
+        worker_registry=worker_reg,
+        task_repo=task_repo,
+        approval_repo=approval_repo,
+        audit_repo=audit_repo,
+        task_service=task_svc,
+        orchestrator=orchestrator,
+    )
+
+
+def get_container(request: Request) -> AppContainer:
+    return request.app.state.container  # type: ignore[no-any-return]
