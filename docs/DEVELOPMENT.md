@@ -1,33 +1,25 @@
 # Development Guide
 
-## Running Milestone 0 Tests
+## Running Tests
 
-Milestone 0 tests use Python's built-in `unittest` module (and are also `pytest`-compatible), so they run with zero external test runner dependencies:
+Run the `unittest` suite (works with system Python 3.11+ without extra packages; API tests skip cleanly if `fastapi`/`pydantic` are absent):
 
 ```bash
 cd /home/shreyanshp0/Projects/motopilot
 python3 -m unittest discover -s tests -v
 ```
 
-Once `pytest` is installed in `.venv`:
+With `.venv` and dev dependencies installed:
 
 ```bash
 pytest -v
-```
-
-## Code Quality Checks (once dev tools are installed)
-
-```bash
 ruff check laptop mobile integrations tests
 mypy laptop mobile integrations
 ```
 
-## Milestone Roadmap
+## Running the Fedora Agent (once `fastapi` and `uvicorn` are installed)
 
-- **Milestone 0 (Current)**: Foundation — structure, configs, state machine, permission/policy engine, worker interface, docs, unit tests.
-- **Milestone 1**: Fedora Agent — FastAPI app, SQLite persistence, worker registry, read-only command runner, health endpoint.
-- **Milestone 2**: Bluetooth Diagnostics — read-only diagnostics, fault classification, mocked tests.
-- **Milestone 3**: Controlled Repairs — approval workflow, predefined repairs, verification, cancellation.
-- **Milestone 4**: Mobile AI Integration — Whisper + Qwen + ADB bridge.
-- **Milestone 5**: PhoneBox Integration — inspect PhoneBox and connect API/UI.
-- **Milestone 6**: Additional Workers — network, dev server, Docker, system, desktop.
+```bash
+export MOTOPILOT_API_TOKEN="your-local-secret-token"
+uvicorn laptop.api.app:create_app --factory --host 127.0.0.1 --port 8765
+```

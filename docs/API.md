@@ -1,43 +1,18 @@
-# MotoPilot API Contracts (v1)
+# MotoPilot API Contracts
 
-Base URL (default): `http://127.0.0.1:8765/api/v1`
+Implemented in `laptop/api/` (requires `fastapi` and `pydantic` installed).
 
-> Note: FastAPI endpoints will be implemented in **Milestone 1**. This document defines the v1 contract.
+## Authentication & Limits
+- All endpoints except `GET /health` require `Authorization: Bearer <MOTOPILOT_API_TOKEN>` when `server.require_auth: true`.
+- Request bodies are capped at 64 KiB (`413` on overflow).
 
 ## Endpoints
 
-### `POST /api/v1/tasks`
-Submit a new task from the mobile node, CLI, or PhoneBox.
-
-Request body:
-```json
-{
-  "request_id": "unique-request-id",
-  "source": "mobile_voice",
-  "transcript": "Fix my Bluetooth",
-  "intent": "repair_bluetooth",
-  "parameters": {},
-  "requested_autonomy": "diagnose_and_repair"
-}
-```
-
-### `GET /api/v1/tasks/{task_id}`
-Return task status, current state, stage, and progress.
-
-### `GET /api/v1/tasks/{task_id}/result`
-Return diagnosis, executed actions, and verification results.
-
-### `POST /api/v1/tasks/{task_id}/approval`
-Approve or reject a specific proposed operation using its `approval_token_id` and `operation_hash`.
-
-### `POST /api/v1/tasks/{task_id}/cancel`
-Request cancellation of an active task.
-
-### `GET /api/v1/events`
-Server-Sent Events (SSE) stream of live task state transitions and logs.
-
-### `GET /api/v1/system/health`
-Return Fedora agent health, version, and worker readiness.
-
-### `GET /api/v1/workers`
-Return registered workers, supported intents, and permission levels.
+- `GET /health` — Returns service status, registered workers count, and registered operations count.
+- `GET /workers` — Lists registered workers and their supported intents.
+- `POST /tasks` — Submit a `TaskCreateRequest` (deduplicated by `request_id`; `201` on create, `200` on duplicate).
+- `GET /tasks/{task_id}` — Retrieve task status, diagnostics, proposed actions, and action results.
+- `POST /tasks/{task_id}/cancel` — Cancel an active task and terminate running process groups.
+- `GET /tasks/{task_id}/events` — Stream task state transitions via Server-Sent Events (`text/event-stream`).
+- `GET /tasks/{task_id}/approvals` — List approval tokens associated with a task.
+- `POST /approvals/{token_id}/decision` — Submit `{ "approved": bool, "decided_by": "..." }` to approve or reject a pending token and resume/cancel the task.
