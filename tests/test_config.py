@@ -36,6 +36,32 @@ class TestConfigLoading(unittest.TestCase):
         with self.assertRaises(ConfigError):
             load_permissions_config(Path("/nonexistent/permissions.yaml"))
 
+    def test_reject_non_bool_and_invalid_port_and_unauth_network(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_bool = Path(tmpdir) / "bad_bool.yaml"
+            bad_bool.write_text(
+                'version: 1\nserver:\n  require_auth: "true"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_permissions_config(bad_bool)
+
+            bad_port = Path(tmpdir) / "bad_port.yaml"
+            bad_port.write_text(
+                "version: 1\nserver:\n  port: 70000\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_permissions_config(bad_port)
+
+            bad_net = Path(tmpdir) / "bad_net.yaml"
+            bad_net.write_text(
+                'version: 1\nserver:\n  host: "0.0.0.0"\n  require_auth: false\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_permissions_config(bad_net)
+
 
 if __name__ == "__main__":
     unittest.main()

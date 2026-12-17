@@ -1,4 +1,4 @@
-"""Configuration loading and validation for MotoPilot."""
+"""Configuration loading and strict validation for MotoPilot."""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+SUPPORTED_CONFIG_VERSION = 1
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 class ConfigError(ValueError):
@@ -91,33 +94,79 @@ def _load_yaml_dict(path: Path) -> dict[str, Any]:
     return data
 
 
+def _require_bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{name} must be a boolean, got {type(value).__name__}")
+    return value
+
+
 def _require_positive_int(value: Any, name: str) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
         raise ConfigError(f"{name} must be a positive integer, got {value!r}")
     return value
 
 
-def load_permissions_config(path: Path) -> PermissionsConfig:
-    """Load and validate permissions.yaml."""
-    raw = _load_yaml_dict(path)
-    srv_raw = raw.get("server", {})
-    app_raw = raw.get("approval", {})
-    exe_raw = raw.get("execution", {})
+def _require_port(value: Any, name: str) -> int:
+    port = _require_positive_int(value, name)
+    if port > 65535:
+        raise ConfigError(f"{name} must be in range 1-65535, got {port}")
+    return port
 
-    if exe_raw.get("allow_shell_interpolation", False):
+
+def _require_str(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+def _require_str_list(value: Any, name: str) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise ConfigError(f"{name} must be a list of strings")
+    return tuple(_require_str(item, f"{name}[]") for item in value)
+
+
+def _require_mapping(value: Any, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ConfigError(f"{name} must be a mapping")
+    return value
+
+
+def load_permissions_config(path: Path) -> PermissionsConfig:
+    """Load and strictly validate permissions.yaml."""
+    raw = _load_yaml_dict(path)
+    version = _require_positive_int(raw.get("version", 1), "version")
+    if version != SUPPORTED_CONFIG_VERSION:
+        raise ConfigError(
+            f"Unsupported config version {version}; expected {SUPPORTED_CONFIG_VERSION}"
+        )
+
+    srv_raw = _require_mapping(raw.get("server", {}), "server")
+    app_raw = _require_mapping(raw.get("approval", {}), "approval")
+    exe_raw = _require_mapping(raw.get("execution", {}), "execution")
+
+    allow_interp = _require_bool(
+        exe_raw.get("allow_shell_interpolation", False),
+        "execution.allow_shell_interpolation",
+    )
+    if allow_interp:
         raise ConfigError("execution.allow_shell_interpolation must remain false")
 
-    server = ServerConfig(
-        host=str(srv_raw.get("host", "127.0.0.1")),
-        port=_require_positive_int(srv_raw.get("port", 8765), "server.port"),
-        require_auth=bool(srv_raw.get("require_auth", True)),
-    )
+    host = _require_str(srv_raw.get("host", "127.0.0.1"), "server.host")
+    port = _require_port(srv_raw.get("port", 8765), "server.port")
+    require_auth = _require_bool(srv_raw.get("require_auth", True), "server.require_auth")
+    if host not in LOOPBACK_HOSTS and not require_auth:
+        raise ConfigError("Non-loopback server.host requires server.require_auth: true")
+
+    server = ServerConfig(host=host, port=port, require_auth=require_auth)
     approval = ApprovalConfig(
         default_ttl_seconds=_require_positive_int(
             app_raw.get("default_ttl_seconds", 300), "approval.default_ttl_seconds"
         ),
-        single_use=bool(app_raw.get("single_use", True)),
-        bind_to_operation_hash=bool(app_raw.get("bind_to_operation_hash", True)),
+        single_use=_require_bool(app_raw.get("single_use", True), "approval.single_use"),
+        bind_to_operation_hash=_require_bool(
+            app_raw.get("bind_to_operation_hash", True),
+            "approval.bind_to_operation_hash",
+        ),
     )
     execution = ExecutionConfig(
         default_timeout_seconds=_require_positive_int(
@@ -128,14 +177,16 @@ def load_permissions_config(path: Path) -> PermissionsConfig:
             exe_raw.get("max_output_bytes", 65536), "execution.max_output_bytes"
         ),
         allow_shell_interpolation=False,
-        dry_run=bool(exe_raw.get("dry_run", False)),
+        dry_run=_require_bool(exe_raw.get("dry_run", False), "execution.dry_run"),
     )
 
-    allowlist = tuple(str(item) for item in raw.get("level_1_allowlist", []))
-    prohibited = tuple(str(item) for item in raw.get("prohibited_operations", []))
+    allowlist = _require_str_list(raw.get("level_1_allowlist", []), "level_1_allowlist")
+    prohibited = _require_str_list(
+        raw.get("prohibited_operations", []), "prohibited_operations"
+    )
 
     return PermissionsConfig(
-        version=_require_positive_int(raw.get("version", 1), "version"),
+        version=version,
         server=server,
         approval=approval,
         execution=execution,
@@ -145,12 +196,18 @@ def load_permissions_config(path: Path) -> PermissionsConfig:
 
 
 def load_workers_config(path: Path) -> WorkersConfig:
-    """Load and validate workers.yaml."""
+    """Load and strictly validate workers.yaml."""
     raw = _load_yaml_dict(path)
-    mob_raw = raw.get("mobile", {})
+    version = _require_positive_int(raw.get("version", 1), "version")
+    if version != SUPPORTED_CONFIG_VERSION:
+        raise ConfigError(
+            f"Unsupported config version {version}; expected {SUPPORTED_CONFIG_VERSION}"
+        )
+
+    mob_raw = _require_mapping(raw.get("mobile", {}), "mobile")
     mobile = MobileConfig(
-        qwen_host=str(mob_raw.get("qwen_host", "127.0.0.1")),
-        qwen_port=_require_positive_int(mob_raw.get("qwen_port", 8080), "mobile.qwen_port"),
+        qwen_host=_require_str(mob_raw.get("qwen_host", "127.0.0.1"), "mobile.qwen_host"),
+        qwen_port=_require_port(mob_raw.get("qwen_port", 8080), "mobile.qwen_port"),
         max_concurrent_llm=_require_positive_int(
             mob_raw.get("max_concurrent_llm", 1), "mobile.max_concurrent_llm"
         ),
@@ -165,31 +222,24 @@ def load_workers_config(path: Path) -> WorkersConfig:
         ),
     )
 
-    workers_raw = raw.get("workers", {})
-    if not isinstance(workers_raw, dict):
-        raise ConfigError("workers must be a mapping")
-
+    workers_raw = _require_mapping(raw.get("workers", {}), "workers")
     workers: dict[str, WorkerSettings] = {}
     for name, cfg in workers_raw.items():
-        if not isinstance(cfg, dict):
-            raise ConfigError(f"workers.{name} must be a mapping")
-        workers[str(name)] = WorkerSettings(
-            enabled=bool(cfg.get("enabled", False)),
+        worker_name = _require_str(name, "workers.<key>")
+        cfg_map = _require_mapping(cfg, f"workers.{worker_name}")
+        workers[worker_name] = WorkerSettings(
+            enabled=_require_bool(cfg_map.get("enabled", False), f"workers.{worker_name}.enabled"),
             diagnostic_timeout_seconds=_require_positive_int(
-                cfg.get("diagnostic_timeout_seconds", 15),
-                f"workers.{name}.diagnostic_timeout_seconds",
+                cfg_map.get("diagnostic_timeout_seconds", 15),
+                f"workers.{worker_name}.diagnostic_timeout_seconds",
             ),
             repair_timeout_seconds=_require_positive_int(
-                cfg.get("repair_timeout_seconds", 30),
-                f"workers.{name}.repair_timeout_seconds",
+                cfg_map.get("repair_timeout_seconds", 30),
+                f"workers.{worker_name}.repair_timeout_seconds",
             ),
         )
 
-    return WorkersConfig(
-        version=_require_positive_int(raw.get("version", 1), "version"),
-        mobile=mobile,
-        workers=workers,
-    )
+    return WorkersConfig(version=version, mobile=mobile, workers=workers)
 
 
 def load_app_config(config_dir: Path | str = Path("configs")) -> AppConfig:

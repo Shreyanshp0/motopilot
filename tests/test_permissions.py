@@ -7,7 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 from laptop.core.config import PermissionsConfig
 from laptop.core.models import ProposedAction
-from laptop.core.policy_engine import PolicyEngine
+from laptop.core.operation_models import OperationDefinition
+from laptop.core.operation_registry import OperationRegistry
+from laptop.core.policy_engine import AuthorizationError, PolicyEngine
 from laptop.security.permissions import (
     ApprovalError,
     ApprovalStatus,
@@ -140,6 +142,55 @@ class TestPolicyAndApprovals(unittest.TestCase):
                 operation_hash=action.operation_hash,
                 now=t0 + timedelta(seconds=31),
             )
+
+    def test_authorize_execution_and_dry_run_never_bypasses_auth(self) -> None:
+        reg = OperationRegistry()
+        reg.register(
+            OperationDefinition(
+                operation_id="bt.restart",
+                worker="bluetooth",
+                permission_level=PermissionLevel.SYSTEM_MODIFICATION,
+                timeout_seconds=10,
+                requires_approval=True,
+                description="Restart bluetooth",
+                command_builder=lambda p: ("systemctl", "restart", "bluetooth"),
+            )
+        )
+        engine = PolicyEngine(PermissionsConfig())
+        action = ProposedAction(
+            action_id="act-1",
+            worker_name="bluetooth",
+            operation_name="bt.restart",
+            description="Restart bluetooth",
+            permission_level=PermissionLevel.SYSTEM_MODIFICATION,
+            argv=("systemctl", "restart", "bluetooth"),
+        )
+        store = ApprovalStore(default_ttl_seconds=60)
+
+        # Dry-run without approval must still be rejected
+        with self.assertRaises(AuthorizationError):
+            engine.authorize_execution(
+                action,
+                task_id="task-1",
+                operation_registry=reg,
+                approval_validator=store,
+                approval_token_id=None,
+                dry_run_override=True,
+            )
+
+        # With valid approved token, dry-run succeeds and consumes token
+        tok = store.issue_token("task-1", action.action_id, action.operation_hash)
+        store.record_decision(tok.token_id, approved=True)
+        auth = engine.authorize_execution(
+            action,
+            task_id="task-1",
+            operation_registry=reg,
+            approval_validator=store,
+            approval_token_id=tok.token_id,
+            dry_run_override=True,
+        )
+        self.assertTrue(auth.dry_run)
+        self.assertEqual(auth.operation_id, "bt.restart")
 
 
 if __name__ == "__main__":
