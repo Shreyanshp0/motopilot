@@ -12,6 +12,8 @@ from laptop.core.models import (
     TaskRecord,
     VerificationResult,
 )
+from laptop.core.operation_models import OperationDefinition
+from laptop.core.operation_registry import OperationRegistry
 from laptop.security.permissions import PermissionLevel
 from laptop.workers.base import BaseWorker, WorkerError, WorkerRegistry
 
@@ -131,6 +133,90 @@ class TestWorkerRegistry(unittest.TestCase):
         reg_strict = WorkerRegistry(platform_name="linux", which_fn=lambda _: None)
         with self.assertRaises(WorkerError):
             reg_strict.register(LinuxOnlyWorker(), require_available=True)
+
+    def _op(self, op_id: str, worker: str) -> OperationDefinition:
+        return OperationDefinition(
+            operation_id=op_id,
+            worker=worker,
+            permission_level=PermissionLevel.READ_ONLY,
+            timeout_seconds=5,
+            requires_approval=False,
+            description=f"Test op {op_id}",
+            command_builder=lambda _p: ("echo", "ok"),
+        )
+
+    def test_operation_validation_matching_and_empty_workers(self) -> None:
+        class DeclaredWorker(DummyWorker):
+            def declared_operations(self) -> tuple[str, ...]:
+                return ("dummy.b", "dummy.a")
+
+        op_reg = OperationRegistry()
+        op_reg.register(self._op("dummy.a", "dummy"))
+        op_reg.register(self._op("dummy.b", "dummy"))
+        op_reg.freeze()
+
+        reg = WorkerRegistry(operation_registry=op_reg)
+        reg.register(DeclaredWorker())
+        self.assertIs(reg.resolve_intent("dummy_check").worker_id, "dummy")
+
+        # Empty declared + empty registered succeeds
+        class EmptyOpsWorker(DummyWorker):
+            name = "empty"
+
+            def supported_intents(self) -> tuple[str, ...]:
+                return ("empty_check",)
+
+        reg.register(EmptyOpsWorker())
+        self.assertIs(reg.resolve_intent("empty_check").worker_id, "empty")
+
+    def test_operation_validation_rejects_mismatches_atomically(self) -> None:
+        class MissingOpWorker(DummyWorker):
+            def declared_operations(self) -> tuple[str, ...]:
+                return ("dummy.registered", "dummy.missing")
+
+        op_reg = OperationRegistry()
+        op_reg.register(self._op("dummy.registered", "dummy"))
+        op_reg.register(self._op("other.op", "other"))
+        op_reg.freeze()
+
+        reg = WorkerRegistry(operation_registry=op_reg)
+        with self.assertRaises(WorkerError) as ctx:
+            reg.register(MissingOpWorker())
+        self.assertIn("missing=['dummy.missing']", str(ctx.exception))
+        # Must not partially register worker or reserve its intents
+        with self.assertRaises(WorkerError):
+            reg.get("dummy")
+        with self.assertRaises(WorkerError):
+            reg.resolve_intent("dummy_check")
+
+        # Unexpected registered operation for worker (declared is empty)
+        with self.assertRaises(WorkerError) as ctx2:
+            reg.register(DummyWorker())
+        self.assertIn("unexpected=['dummy.registered']", str(ctx2.exception))
+
+        # Ownership mismatch: worker declares operation owned by 'other'
+        class CrossOwnerWorker(DummyWorker):
+            name = "thief"
+
+            def supported_intents(self) -> tuple[str, ...]:
+                return ("thief_check",)
+
+            def declared_operations(self) -> tuple[str, ...]:
+                return ("other.op",)
+
+        with self.assertRaises(WorkerError) as ctx3:
+            reg.register(CrossOwnerWorker())
+        self.assertIn("missing=['other.op']", str(ctx3.exception))
+        with self.assertRaises(WorkerError):
+            reg.resolve_intent("thief_check")
+
+        # Registry has op for worker, worker declares subset
+        class SubsetWorker(DummyWorker):
+            def declared_operations(self) -> tuple[str, ...]:
+                return ()
+
+        with self.assertRaises(WorkerError):
+            reg.register(SubsetWorker())
 
 
 if __name__ == "__main__":

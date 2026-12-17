@@ -173,6 +173,17 @@ class TestFastAPIApp(unittest.TestCase):
                 h = client.get("/health")
                 self.assertEqual(h.status_code, 200)
                 self.assertEqual(h.json()["status"], "ok")
+                self.assertEqual(h.json()["workers_registered"], 1)
+                self.assertEqual(h.json()["operations_registered"], 8)
+                self.assertTrue(container.operation_registry.is_frozen)
+                conn = container.worker_registry.get("connectivity")
+                self.assertEqual(
+                    set(conn.declared_operations()),
+                    {
+                        op.operation_id
+                        for op in container.operation_registry.list_operations(worker="connectivity")
+                    },
+                )
 
                 self.assertEqual(client.get("/workers").status_code, 401)
                 self.assertEqual(

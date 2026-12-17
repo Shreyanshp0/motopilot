@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from laptop.core.operation_registry import OperationRegistry
 from laptop.workers.base import BaseWorker, WorkerCapability, WorkerError
 
 
@@ -24,11 +25,30 @@ class WorkerRegistry:
         self,
         platform_name: str | None = None,
         which_fn: Callable[[str], str | None] | None = None,
+        operation_registry: OperationRegistry | None = None,
     ) -> None:
         self._platform = platform_name or sys.platform
         self._which = which_fn or shutil.which
+        self._operation_registry = operation_registry
         self._entries: dict[str, _RegisteredEntry] = {}
         self._intent_index: dict[str, str] = {}
+
+    def _validate_operations(self, worker: BaseWorker) -> None:
+        """Ensure worker's declared operations exactly match OperationRegistry for its worker_id."""
+        if self._operation_registry is None:
+            return
+        declared = set(worker.declared_operations())
+        registered = {
+            op.operation_id
+            for op in self._operation_registry.list_operations(worker=worker.worker_id)
+        }
+        missing = sorted(declared - registered)
+        unexpected = sorted(registered - declared)
+        if missing or unexpected:
+            raise WorkerError(
+                f"Operation registration mismatch for worker '{worker.worker_id}': "
+                f"missing={missing}, unexpected={unexpected}"
+            )
 
     def _check_availability(self, worker: BaseWorker) -> tuple[bool, str | None]:
         platforms = worker.supported_platforms()
@@ -52,6 +72,8 @@ class WorkerRegistry:
                 raise WorkerError(
                     f"Intent '{intent}' already claimed by worker '{existing}'"
                 )
+
+        self._validate_operations(worker)
 
         available, reason = self._check_availability(worker)
         if require_available and not available:

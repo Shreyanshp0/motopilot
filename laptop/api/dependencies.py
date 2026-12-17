@@ -58,7 +58,7 @@ def build_container(
     runner = CommandRunner(op_reg)
     exec_svc = ExecutionService(op_reg, policy, runner, approval_repo, audit_repo, task_repo)
 
-    worker_reg = WorkerRegistry()
+    worker_reg = WorkerRegistry(operation_registry=op_reg)
     conn_cfg = config.workers.workers.get("connectivity") or config.workers.workers.get("bluetooth")
     if conn_cfg is not None and conn_cfg.enabled:
         worker_reg.register(ConnectivityWorker(exec_svc, op_reg))

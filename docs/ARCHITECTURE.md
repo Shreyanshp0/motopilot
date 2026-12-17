@@ -52,7 +52,9 @@ Terminal states: `COMPLETED`, `FAILED`, `CANCELLED`, `REQUIRES_MANUAL_INTERVENTI
 ## 4. Modular Worker Architecture (`laptop/workers/`)
 
 - `base.py`: `BaseWorker` contract (`worker_id`, `capabilities()`, `can_handle()`, `diagnose()`, `plan()`, `execute_action()`, `verify()`, `rollback()`) and `WorkerCapability` metadata.
-- `registry.py`: `WorkerRegistry` performs deterministic registration, duplicate/intent-conflict rejection, platform compatibility checks, and binary dependency checks (`shutil.which`).
+- `registry.py`: `WorkerRegistry(operation_registry=...)` performs deterministic registration, duplicate/intent-conflict rejection, platform compatibility checks, binary dependency checks (`shutil.which`), and **operation registration validation**.
+  - When `operation_registry` is supplied (always true in `build_container()`), `WorkerRegistry.register()` enforces `set(worker.declared_operations()) == {op.operation_id for op in operation_registry.list_operations(worker=worker.worker_id)}` before inserting the worker or its intents. Any missing, unexpected, or cross-worker operation raises `WorkerError` and fails startup cleanly.
+  - Standalone `WorkerRegistry()` without an `operation_registry` skips operation validation for isolated unit tests.
 - `connectivity/`: First subsystem worker (`ConnectivityWorker`):
   - **Implemented**: Bluetooth diagnostics (`diagnose_bluetooth`, `check_bluetooth_status`, `list_bluetooth_devices`, `check_bluetooth_service`) and controlled Bluetooth repairs (`repair_bluetooth`, `unblock_bluetooth_radio`, `scan_bluetooth_devices`, plus Polkit-gated `start_bluetooth_service` / `restart_bluetooth_service`).
   - **Interfaces only (planned)**: `connectivity/wifi/` (`WiFiInterface`) and `connectivity/vpn/` (`VPNInterface`).
