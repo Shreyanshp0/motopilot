@@ -1,0 +1,30 @@
+# MotoPilot Permission & Security Configuration
+version: 1
+
+server:
+  host: "127.0.0.1"
+  port: 8765
+  require_auth: true
+
+approval:
+  default_ttl_seconds: 300
+  single_use: true
+  bind_to_operation_hash: true
+
+execution:
+  default_timeout_seconds: 30
+  max_output_bytes: 65536
+  allow_shell_interpolation: false
+  dry_run: false
+
+# Level 1 operations explicitly allowlisted for automatic execution.
+# Level 0 (read-only) operations are always automatic.
+# Level 2 and Level 3 operations ALWAYS require explicit approval.
+level_1_allowlist: []
+
+# Operations that are unconditionally prohibited regardless of approval.
+prohibited_operations:
+  - "arbitrary_shell"
+  - "unrestricted_root_shell"
+  - "raw_shell_interpolation"
+  - "auto_delete_pairing_database"

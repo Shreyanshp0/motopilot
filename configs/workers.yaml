@@ -1,0 +1,31 @@
+# MotoPilot Worker & Mobile Resource Configuration
+version: 1
+
+mobile:
+  qwen_host: "127.0.0.1"
+  qwen_port: 8080
+  max_concurrent_llm: 1
+  max_concurrent_whisper: 1
+  ram_soft_limit_mb: 2560
+  request_timeout_seconds: 30
+
+workers:
+  bluetooth:
+    enabled: true
+    diagnostic_timeout_seconds: 15
+    repair_timeout_seconds: 30
+  network:
+    enabled: false
+    diagnostic_timeout_seconds: 15
+  system:
+    enabled: false
+    diagnostic_timeout_seconds: 15
+  development:
+    enabled: false
+    diagnostic_timeout_seconds: 20
+  services:
+    enabled: false
+    diagnostic_timeout_seconds: 15
+  desktop:
+    enabled: false
+    diagnostic_timeout_seconds: 15
