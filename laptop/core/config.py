@@ -8,6 +8,9 @@ from typing import Any
 
 import yaml
 
+from laptop.integrations.phonebox.client import validate_loopback_url
+from laptop.integrations.phonebox.exceptions import PhoneBoxSecurityError
+
 SUPPORTED_CONFIG_VERSION = 1
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -71,10 +74,25 @@ class WorkerSettings:
 
 
 @dataclass(frozen=True)
+class PhoneBoxConfig:
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:8765"
+    timeout_seconds: int = 3
+    snapshot_max_age_seconds: int = 5
+    max_response_bytes: int = 1048576
+
+
+@dataclass(frozen=True)
+class IntegrationsConfig:
+    phonebox: PhoneBoxConfig = field(default_factory=PhoneBoxConfig)
+
+
+@dataclass(frozen=True)
 class WorkersConfig:
     version: int = 1
     mobile: MobileConfig = field(default_factory=MobileConfig)
     workers: dict[str, WorkerSettings] = field(default_factory=dict)
+    integrations: IntegrationsConfig = field(default_factory=IntegrationsConfig)
 
 
 @dataclass(frozen=True)
@@ -241,7 +259,39 @@ def load_workers_config(path: Path) -> WorkersConfig:
             ),
         )
 
-    return WorkersConfig(version=version, mobile=mobile, workers=workers)
+    integ_raw = _require_mapping(raw.get("integrations", {}), "integrations")
+    pb_raw = _require_mapping(integ_raw.get("phonebox", {}), "integrations.phonebox")
+    pb_url = _require_str(
+        pb_raw.get("base_url", "http://127.0.0.1:8765"),
+        "integrations.phonebox.base_url",
+    )
+    try:
+        pb_url = validate_loopback_url(pb_url)
+    except PhoneBoxSecurityError as exc:
+        raise ConfigError(str(exc)) from exc
+
+    phonebox = PhoneBoxConfig(
+        enabled=_require_bool(pb_raw.get("enabled", False), "integrations.phonebox.enabled"),
+        base_url=pb_url,
+        timeout_seconds=_require_positive_int(
+            pb_raw.get("timeout_seconds", 3), "integrations.phonebox.timeout_seconds"
+        ),
+        snapshot_max_age_seconds=_require_positive_int(
+            pb_raw.get("snapshot_max_age_seconds", 5),
+            "integrations.phonebox.snapshot_max_age_seconds",
+        ),
+        max_response_bytes=_require_positive_int(
+            pb_raw.get("max_response_bytes", 1048576),
+            "integrations.phonebox.max_response_bytes",
+        ),
+    )
+
+    return WorkersConfig(
+        version=version,
+        mobile=mobile,
+        workers=workers,
+        integrations=IntegrationsConfig(phonebox=phonebox),
+    )
 
 
 def load_app_config(config_dir: Path | str = Path("configs")) -> AppConfig:

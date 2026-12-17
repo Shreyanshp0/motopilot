@@ -16,6 +16,7 @@ from laptop.core.policy_engine import PolicyEngine
 from laptop.core.task_service import TaskService
 from laptop.execution.command_runner import CommandRunner
 from laptop.execution.native_runner import NativeRunner
+from laptop.integrations.phonebox import PhoneBoxClient
 from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database
@@ -77,9 +78,21 @@ def build_container(
     conn_cfg = config.workers.workers.get("connectivity") or config.workers.workers.get("bluetooth")
     if conn_cfg is not None and conn_cfg.enabled:
         worker_reg.register(ConnectivityWorker(exec_svc, op_reg))
+    pb_cfg = config.workers.integrations.phonebox
+    pb_client = (
+        PhoneBoxClient(
+            base_url=pb_cfg.base_url,
+            timeout_seconds=float(pb_cfg.timeout_seconds),
+            snapshot_max_age_seconds=pb_cfg.snapshot_max_age_seconds,
+            max_response_bytes=pb_cfg.max_response_bytes,
+        )
+        if pb_cfg.enabled
+        else None
+    )
+
     sys_cfg = config.workers.workers.get("system")
     if sys_cfg is not None and sys_cfg.enabled:
-        worker_reg.register(SystemWorker(exec_svc, op_reg))
+        worker_reg.register(SystemWorker(exec_svc, op_reg, phonebox_client=pb_client))
 
     task_svc = TaskService(task_repo, audit_repo)
     orchestrator = Orchestrator(

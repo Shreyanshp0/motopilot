@@ -29,3 +29,11 @@ workers:
   desktop:
     enabled: false
     diagnostic_timeout_seconds: 15
+
+integrations:
+  phonebox:
+    enabled: true
+    base_url: "http://127.0.0.1:8765"
+    timeout_seconds: 3
+    snapshot_max_age_seconds: 5
+    max_response_bytes: 1048576
