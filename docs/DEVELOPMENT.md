@@ -21,5 +21,14 @@ mypy laptop mobile integrations
 
 ```bash
 export MOTOPILOT_API_TOKEN="your-local-secret-token"
-uvicorn laptop.api.app:create_app --factory --host 127.0.0.1 --port 8765
+uvicorn laptop.api.app:create_app --factory --host 127.0.0.1 --port 8766
 ```
+
+# 1. Create the virtual environment (only needed once)
+python3 -m venv .venv
+
+# 2. Activate it
+source .venv/bin/activate
+
+# 3. Install dependencies
+pip install -r requirements-dev.txt

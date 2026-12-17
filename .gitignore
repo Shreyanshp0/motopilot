@@ -37,6 +37,7 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+data/
 logs/
 *.log
 
