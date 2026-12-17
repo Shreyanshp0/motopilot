@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from laptop.core.operation_models import OperationDefinition, ParameterSpec
 from laptop.core.operation_registry import OperationRegistry
 from laptop.security.permissions import PermissionLevel
@@ -16,6 +18,23 @@ OP_SYSTEM_CPU = "system.resources.cpu"
 OP_SYSTEM_MEMORY = "system.resources.memory"
 OP_SYSTEM_UPTIME = "system.resources.uptime"
 OP_SYSTEM_OS_INFO = "system.resources.os_info"
+
+
+def _collect_cpu(params: dict[str, Any]) -> dict[str, Any]:
+    return collect_cpu_info(sample_interval_ms=int(params["sample_interval_ms"]))
+
+
+def _collect_memory(_params: dict[str, Any]) -> dict[str, Any]:
+    return collect_memory_info()
+
+
+def _collect_uptime(_params: dict[str, Any]) -> dict[str, Any]:
+    return collect_uptime_info()
+
+
+def _collect_os(_params: dict[str, Any]) -> dict[str, Any]:
+    return collect_os_info()
+
 
 SYSTEM_OPERATIONS: tuple[OperationDefinition, ...] = (
     OperationDefinition(
@@ -35,9 +54,7 @@ SYSTEM_OPERATIONS: tuple[OperationDefinition, ...] = (
                 max_value=1000,
             ),
         ),
-        native_handler=lambda params: collect_cpu_info(
-            sample_interval_ms=params["sample_interval_ms"]
-        ),
+        native_handler=_collect_cpu,
     ),
     OperationDefinition(
         operation_id=OP_SYSTEM_MEMORY,
@@ -46,7 +63,7 @@ SYSTEM_OPERATIONS: tuple[OperationDefinition, ...] = (
         timeout_seconds=5,
         requires_approval=False,
         description="RAM and swap usage diagnostics",
-        native_handler=lambda _params: collect_memory_info(),
+        native_handler=_collect_memory,
     ),
     OperationDefinition(
         operation_id=OP_SYSTEM_UPTIME,
@@ -55,7 +72,7 @@ SYSTEM_OPERATIONS: tuple[OperationDefinition, ...] = (
         timeout_seconds=5,
         requires_approval=False,
         description="System uptime and boot time diagnostics",
-        native_handler=lambda _params: collect_uptime_info(),
+        native_handler=_collect_uptime,
     ),
     OperationDefinition(
         operation_id=OP_SYSTEM_OS_INFO,
@@ -64,7 +81,7 @@ SYSTEM_OPERATIONS: tuple[OperationDefinition, ...] = (
         timeout_seconds=5,
         requires_approval=False,
         description="Operating system and kernel diagnostics",
-        native_handler=lambda _params: collect_os_info(),
+        native_handler=_collect_os,
     ),
 )
 
@@ -73,3 +90,11 @@ def register_system_operations(registry: OperationRegistry) -> None:
     """Register all read-only SystemWorker operations in OperationRegistry."""
     for op in SYSTEM_OPERATIONS:
         registry.register(op)
+
+
+def build_system_operation_registry() -> OperationRegistry:
+    """Trusted child-process bootstrapper for SystemWorker native operations."""
+    reg = OperationRegistry()
+    register_system_operations(reg)
+    reg.freeze()
+    return reg

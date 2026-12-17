@@ -70,7 +70,9 @@ class Orchestrator:
             )
             task.worker_name = worker.name
 
-            self._task_service.transition(task, TaskState.PLANNING, f"Selected worker '{worker.name}'")
+            self._task_service.transition(
+                task, TaskState.PLANNING, f"Selected worker '{worker.name}'"
+            )
             # Replace parameters with validated copy for downstream steps
             task.request.parameters.clear()
             task.request.parameters.update(validated_params)
@@ -195,8 +197,7 @@ class Orchestrator:
         if is_terminal_state(task.state):
             return task
 
-        for action in task.proposed_actions:
-            self._exec.command_runner.process_manager.cancel(f"{task_id}:{action.action_id}")
+        self._exec.cancel_task(task_id, action_ids=[a.action_id for a in task.proposed_actions])
         self._task_service.transition(task, TaskState.CANCELLED, reason)
         return task
 

@@ -58,9 +58,7 @@ class PolicyEngine:
     ) -> PolicyDecision:
         """Determine whether an action is allowed, requires approval, or is prohibited."""
         dry_run = (
-            dry_run_override
-            if dry_run_override is not None
-            else self._config.execution.dry_run
+            dry_run_override if dry_run_override is not None else self._config.execution.dry_run
         )
 
         if action.operation_name in self._prohibited:
@@ -182,7 +180,9 @@ class PolicyEngine:
             operation_id=defn.operation_id,
             operation_hash=action.operation_hash,
             argv=trusted_argv,
-            timeout_seconds=min(defn.timeout_seconds, self._config.execution.default_timeout_seconds),
+            timeout_seconds=min(
+                defn.timeout_seconds, self._config.execution.default_timeout_seconds
+            ),
             max_output_bytes=min(defn.max_output_bytes, self._config.execution.max_output_bytes),
             dry_run=decision.dry_run,
             approval_token_id=approval_token_id,

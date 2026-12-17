@@ -101,9 +101,17 @@ class SystemWorker(BaseWorker):
                 details={"error": result.error},
             )
         try:
-            details = json.loads(result.stdout)
+            parsed = json.loads(result.stdout)
         except json.JSONDecodeError:
             details = {"raw": result.stdout}
+        else:
+            if isinstance(parsed, dict) and "data" in parsed and not parsed.get("truncated"):
+                inner = parsed["data"]
+                details = inner if isinstance(inner, dict) else {"value": inner}
+            elif isinstance(parsed, dict):
+                details = parsed
+            else:
+                details = {"value": parsed}
         return DiagnosticFinding(
             component=op_id,
             status="ok",
@@ -119,17 +127,11 @@ class SystemWorker(BaseWorker):
                 f"({details.get('logical_cpus')} logical CPUs)"
             )
         if op_id == OP_SYSTEM_MEMORY:
-            return (
-                f"RAM {details.get('usage_percent')}%, "
-                f"Swap {details.get('swap_usage_percent')}%"
-            )
+            return f"RAM {details.get('usage_percent')}%, Swap {details.get('swap_usage_percent')}%"
         if op_id == OP_SYSTEM_UPTIME:
             return f"Uptime {details.get('human_readable')}"
         if op_id == OP_SYSTEM_OS_INFO:
-            return (
-                f"{details.get('distro_name')} "
-                f"(kernel {details.get('kernel_release')})"
-            )
+            return f"{details.get('distro_name')} (kernel {details.get('kernel_release')})"
         return op_id
 
     def diagnose(self, task: TaskRecord) -> list[DiagnosticFinding]:

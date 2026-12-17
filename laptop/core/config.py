@@ -34,6 +34,7 @@ class ApprovalConfig:
 class ExecutionConfig:
     default_timeout_seconds: int = 30
     max_output_bytes: int = 65536
+    max_concurrent_native: int = 4
     allow_shell_interpolation: bool = False
     dry_run: bool = False
 
@@ -176,14 +177,15 @@ def load_permissions_config(path: Path) -> PermissionsConfig:
         max_output_bytes=_require_positive_int(
             exe_raw.get("max_output_bytes", 65536), "execution.max_output_bytes"
         ),
+        max_concurrent_native=_require_positive_int(
+            exe_raw.get("max_concurrent_native", 4), "execution.max_concurrent_native"
+        ),
         allow_shell_interpolation=False,
         dry_run=_require_bool(exe_raw.get("dry_run", False), "execution.dry_run"),
     )
 
     allowlist = _require_str_list(raw.get("level_1_allowlist", []), "level_1_allowlist")
-    prohibited = _require_str_list(
-        raw.get("prohibited_operations", []), "prohibited_operations"
-    )
+    prohibited = _require_str_list(raw.get("prohibited_operations", []), "prohibited_operations")
 
     return PermissionsConfig(
         version=version,

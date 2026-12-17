@@ -15,6 +15,7 @@ from laptop.core.orchestrator import Orchestrator
 from laptop.core.policy_engine import PolicyEngine
 from laptop.core.task_service import TaskService
 from laptop.execution.command_runner import CommandRunner
+from laptop.execution.native_runner import NativeRunner
 from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database
@@ -58,7 +59,19 @@ def build_container(
 
     policy = PolicyEngine(config.permissions)
     runner = CommandRunner(op_reg)
-    exec_svc = ExecutionService(op_reg, policy, runner, approval_repo, audit_repo, task_repo)
+    native_runner = NativeRunner(
+        op_reg,
+        max_concurrent=config.permissions.execution.max_concurrent_native,
+    )
+    exec_svc = ExecutionService(
+        op_reg,
+        policy,
+        runner,
+        approval_repo,
+        audit_repo,
+        task_repo,
+        native_runner=native_runner,
+    )
 
     worker_reg = WorkerRegistry(operation_registry=op_reg)
     conn_cfg = config.workers.workers.get("connectivity") or config.workers.workers.get("bluetooth")
