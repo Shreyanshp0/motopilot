@@ -32,7 +32,9 @@ class PrivilegePolicy:
         if not self.polkit_enabled:
             return (
                 False,
-                f"Privileged operation '{operation_id}' is disabled: "
-                "Polkit policy is not installed/verified",
+                (
+                    f"Privileged operation '{operation_id}' is disabled: "
+                    "Polkit policy is not installed/verified"
+                ),
             )
         return True, f"Privileged operation '{operation_id}' permitted via Polkit allowlist"
