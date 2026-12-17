@@ -15,7 +15,6 @@ from laptop.core.orchestrator import Orchestrator
 from laptop.core.policy_engine import PolicyEngine
 from laptop.core.task_service import TaskService
 from laptop.core.task_states import TaskState
-from laptop.execution.execution_models import ExecutionAuthorization
 from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database

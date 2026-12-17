@@ -19,7 +19,7 @@ class ParameterSpec:
     """Strict schema for a single operation parameter."""
 
     name: str
-    param_type: type[str] | type[int] | type[bool]
+    param_type: type[str | int | bool]
     required: bool = False
     default: Any = None
     pattern: str | None = None
@@ -38,11 +38,14 @@ class ParameterSpec:
             raise OperationError(
                 f"Parameter '{self.name}' value {value!r} not in allowed {self.allowed_values!r}"
             )
-        if self.pattern is not None and isinstance(value, str):
-            if re.fullmatch(self.pattern, value) is None:
-                raise OperationError(
-                    f"Parameter '{self.name}' does not match required pattern"
-                )
+        if (
+            self.pattern is not None
+            and isinstance(value, str)
+            and re.fullmatch(self.pattern, value) is None
+        ):
+            raise OperationError(
+                f"Parameter '{self.name}' does not match required pattern"
+            )
         return value
 
 

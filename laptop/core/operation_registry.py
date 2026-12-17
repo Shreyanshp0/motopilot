@@ -41,10 +41,9 @@ class OperationRegistry:
 
     def list_operations(self, worker: str | None = None) -> tuple[OperationDefinition, ...]:
         """Return registered operations, optionally filtered by worker."""
-        ops = self._operations.values()
         if worker is not None:
-            ops = [op for op in ops if op.worker == worker]
-        return tuple(ops)
+            return tuple(op for op in self._operations.values() if op.worker == worker)
+        return tuple(self._operations.values())
 
     def validate_parameters(
         self, operation_id: str, parameters: dict[str, Any] | None

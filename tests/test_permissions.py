@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from laptop.core.config import PermissionsConfig
 from laptop.core.models import ProposedAction
@@ -78,7 +78,7 @@ class TestPolicyAndApprovals(unittest.TestCase):
         self.assertTrue(decision.dry_run)
 
     def test_approval_token_lifecycle_and_replay_prevention(self) -> None:
-        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=timezone.utc)
+        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
         store = ApprovalStore(default_ttl_seconds=60)
         action = self._make_action("restart_bluetooth", PermissionLevel.SYSTEM_MODIFICATION)
 
@@ -111,7 +111,7 @@ class TestPolicyAndApprovals(unittest.TestCase):
             )
 
     def test_approval_token_expiration_and_mismatch(self) -> None:
-        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=timezone.utc)
+        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
         store = ApprovalStore(default_ttl_seconds=30)
         action = self._make_action("restart_bluetooth", PermissionLevel.SYSTEM_MODIFICATION)
         other_action = self._make_action(

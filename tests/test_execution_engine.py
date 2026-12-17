@@ -39,9 +39,11 @@ class TestExecutionEngine(unittest.TestCase):
                 command_builder=lambda p: (
                     sys.executable,
                     "-c",
-                    "import subprocess, sys, time; "
-                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
-                    "time.sleep(30)",
+                    (
+                        "import subprocess, sys, time; "
+                        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
+                        "time.sleep(30)"
+                    ),
                 ),
             )
         )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from laptop.core.models import (
     ActionResult,
@@ -22,14 +22,14 @@ from laptop.storage.database import Database
 
 
 def _dt_to_str(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat()
+    return dt.astimezone(UTC).isoformat()
 
 
 def _str_to_dt(raw: str) -> datetime:
     dt = datetime.fromisoformat(raw)
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 class TaskRepository:

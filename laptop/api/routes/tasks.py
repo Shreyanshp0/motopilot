@@ -6,10 +6,10 @@ import json
 import queue
 from collections.abc import Iterator
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
-from laptop.api.dependencies import AppContainer, get_container
+from laptop.api.dependencies import ContainerDep
 from laptop.api.schemas.task import (
     ActionResultResponse,
     DiagnosticFindingResponse,
@@ -76,7 +76,7 @@ def _to_response(task: TaskRecord) -> TaskResponse:
 def create_task(
     body: TaskCreateRequest,
     response: Response,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> TaskResponse:
     req = TaskRequest(
         request_id=body.request_id,
@@ -96,7 +96,7 @@ def create_task(
 @router.get("/{task_id}", response_model=TaskResponse)
 def get_task(
     task_id: str,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> TaskResponse:
     task = container.task_service.get(task_id)
     if task is None:
@@ -107,7 +107,7 @@ def get_task(
 @router.post("/{task_id}/cancel", response_model=TaskResponse)
 def cancel_task(
     task_id: str,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> TaskResponse:
     try:
         task = container.orchestrator.cancel_task(task_id)
@@ -119,7 +119,7 @@ def cancel_task(
 @router.get("/{task_id}/events")
 def stream_task_events(
     task_id: str,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> StreamingResponse:
     task = container.task_service.get(task_id)
     if task is None:

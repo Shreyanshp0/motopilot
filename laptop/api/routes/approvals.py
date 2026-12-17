@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 
-from laptop.api.dependencies import AppContainer, get_container
+from laptop.api.dependencies import ContainerDep
 from laptop.api.schemas.approval import ApprovalDecisionRequest, ApprovalResponse
 from laptop.core.orchestrator import OrchestratorError
 from laptop.security.permissions import ApprovalError
@@ -15,7 +15,7 @@ router = APIRouter(tags=["approvals"])
 @router.get("/tasks/{task_id}/approvals", response_model=list[ApprovalResponse])
 def list_task_approvals(
     task_id: str,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> list[ApprovalResponse]:
     if container.task_service.get(task_id) is None:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -39,7 +39,7 @@ def list_task_approvals(
 def decide_approval(
     token_id: str,
     body: ApprovalDecisionRequest,
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> dict[str, object]:
     try:
         token = container.approval_repo.get(token_id)

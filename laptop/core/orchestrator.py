@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+import sqlite3
+
 from laptop.core.execution_service import ExecutionService
 from laptop.core.models import AutonomyLevel, ProposedAction, TaskRecord, TaskRequest
+from laptop.core.operation_models import OperationError
 from laptop.core.policy_engine import AuthorizationError, PolicyEngine
 from laptop.core.task_service import TaskService
 from laptop.core.task_states import TaskState, is_terminal_state
@@ -16,6 +20,9 @@ from laptop.workers.base import WorkerError, WorkerRegistry
 
 class OrchestratorError(RuntimeError):
     """Raised when task orchestration encounters a fatal lookup or state error."""
+
+
+logger = logging.getLogger(__name__)
 
 
 class Orchestrator:
@@ -123,11 +130,13 @@ class Orchestrator:
             return self._execute_and_verify(task, worker, proposed, token_map={}, dry_run=dry_run)
 
         except (WorkerError, AuthorizationError) as exc:
+            logger.warning("Task %s failed during orchestration: %s", task.task_id, exc)
             task.error_message = str(exc)
             if not is_terminal_state(task.state):
                 self._task_service.transition(task, TaskState.FAILED, str(exc))
             return task
-        except Exception as exc:
+        except (OperationError, OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+            logger.exception("Unexpected operational error in task %s", task.task_id)
             task.error_message = f"Unexpected orchestration error: {exc}"
             if not is_terminal_state(task.state):
                 self._task_service.transition(task, TaskState.FAILED, task.error_message)

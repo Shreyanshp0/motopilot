@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Request
 
 from laptop.core.config import AppConfig, load_app_config
 from laptop.core.execution_service import ExecutionService
@@ -81,3 +82,6 @@ def build_container(
 
 def get_container(request: Request) -> AppContainer:
     return request.app.state.container  # type: ignore[no-any-return]
+
+
+ContainerDep = Annotated[AppContainer, Depends(get_container)]

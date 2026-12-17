@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta, timezone
+import sqlite3
+from datetime import UTC, datetime, timedelta
 
 from laptop.security.permissions import (
     ApprovalError,
@@ -15,14 +16,14 @@ from laptop.storage.database import Database
 
 
 def _dt_to_str(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat()
+    return dt.astimezone(UTC).isoformat()
 
 
 def _str_to_dt(raw: str) -> datetime:
     dt = datetime.fromisoformat(raw)
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 class ApprovalRepository:
@@ -72,24 +73,23 @@ class ApprovalRepository:
             )
         return token
 
-    def _row_to_token(self, row: object, current: datetime | None = None) -> ApprovalToken:
-        r = row  # sqlite3.Row
-        expires_at = _str_to_dt(r["expires_at"])
-        status = ApprovalStatus(r["status"])
+    def _row_to_token(self, row: sqlite3.Row, current: datetime | None = None) -> ApprovalToken:
+        expires_at = _str_to_dt(row["expires_at"])
+        status = ApprovalStatus(row["status"])
         now = current or utc_now()
         if status == ApprovalStatus.PENDING and now >= expires_at:
             status = ApprovalStatus.EXPIRED
         return ApprovalToken(
-            token_id=r["token_id"],
-            task_id=r["task_id"],
-            action_id=r["action_id"],
-            operation_hash=r["operation_hash"],
-            created_at=_str_to_dt(r["created_at"]),
+            token_id=row["token_id"],
+            task_id=row["task_id"],
+            action_id=row["action_id"],
+            operation_hash=row["operation_hash"],
+            created_at=_str_to_dt(row["created_at"]),
             expires_at=expires_at,
             status=status,
-            consumed=bool(r["consumed"]),
-            decided_by=r["decided_by"],
-            decided_at=_str_to_dt(r["decided_at"]) if r["decided_at"] else None,
+            consumed=bool(row["consumed"]),
+            decided_by=row["decided_by"],
+            decided_at=_str_to_dt(row["decided_at"]) if row["decided_at"] else None,
         )
 
     def get(self, token_id: str, now: datetime | None = None) -> ApprovalToken:

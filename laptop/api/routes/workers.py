@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
-from laptop.api.dependencies import AppContainer, get_container
+from laptop.api.dependencies import ContainerDep
 from laptop.api.schemas.worker import WorkerCapabilityResponse
 
 router = APIRouter(tags=["workers"])
@@ -12,7 +12,7 @@ router = APIRouter(tags=["workers"])
 
 @router.get("/workers", response_model=list[WorkerCapabilityResponse])
 def list_workers(
-    container: AppContainer = Depends(get_container),
+    container: ContainerDep,
 ) -> list[WorkerCapabilityResponse]:
     return [
         WorkerCapabilityResponse(

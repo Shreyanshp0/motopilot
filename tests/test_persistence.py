@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from laptop.core.models import (
@@ -92,7 +92,7 @@ class TestPersistence(unittest.TestCase):
             db2.close()
 
     def test_approval_survives_restart_and_expired_stays_invalid(self) -> None:
-        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=timezone.utc)
+        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as tmpdir:
             db_file = Path(tmpdir) / "motopilot.db"
             db1 = Database(db_file)
@@ -122,7 +122,7 @@ class TestPersistence(unittest.TestCase):
             db2.close()
 
     def test_concurrent_approval_consumption_single_winner(self) -> None:
-        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=timezone.utc)
+        t0 = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as tmpdir:
             db = Database(Path(tmpdir) / "motopilot.db")
             db.migrate()
