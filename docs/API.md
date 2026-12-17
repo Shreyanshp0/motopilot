@@ -9,7 +9,7 @@ Implemented in `laptop/api/` (requires `fastapi` and `pydantic` installed).
 ## Endpoints
 
 - `GET /health` — Returns service status, registered workers count, and registered operations count.
-- `GET /workers` — Lists registered workers and their supported intents.
+- `GET /workers` — Lists registered workers with `worker_id`, `supported_intents`, `operation_ids`, `required_permissions`, `supported_platforms`, `required_binaries`, `available`, and `unavailable_reason`.
 - `POST /tasks` — Submit a `TaskCreateRequest` (deduplicated by `request_id`; `201` on create, `200` on duplicate).
 - `GET /tasks/{task_id}` — Retrieve task status, diagnostics, proposed actions, and action results.
 - `POST /tasks/{task_id}/cancel` — Cancel an active task and terminate running process groups.

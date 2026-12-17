@@ -48,3 +48,17 @@ CREATED -> VALIDATING -> PLANNING -> DIAGNOSING -> AWAITING_APPROVAL -> EXECUTIN
 ```
 
 Terminal states: `COMPLETED`, `FAILED`, `CANCELLED`, `REQUIRES_MANUAL_INTERVENTION`.
+
+## 4. Modular Worker Architecture (`laptop/workers/`)
+
+- `base.py`: `BaseWorker` contract (`worker_id`, `capabilities()`, `can_handle()`, `diagnose()`, `plan()`, `execute_action()`, `verify()`, `rollback()`) and `WorkerCapability` metadata.
+- `registry.py`: `WorkerRegistry` performs deterministic registration, duplicate/intent-conflict rejection, platform compatibility checks, and binary dependency checks (`shutil.which`).
+- `connectivity/`: First subsystem worker (`ConnectivityWorker`):
+  - **Implemented**: Bluetooth diagnostics (`diagnose_bluetooth`, `check_bluetooth_status`, `list_bluetooth_devices`, `check_bluetooth_service`) and controlled Bluetooth repairs (`repair_bluetooth`, `unblock_bluetooth_radio`, `scan_bluetooth_devices`, plus Polkit-gated `start_bluetooth_service` / `restart_bluetooth_service`).
+  - **Interfaces only (planned)**: `connectivity/wifi/` (`WiFiInterface`) and `connectivity/vpn/` (`VPNInterface`).
+
+### Adding a New Worker (Minimal Example)
+
+1. Register operations in `OperationRegistry` (`PermissionLevel`, `ParameterSpec`, trusted `command_builder`).
+2. Subclass `BaseWorker` with `worker_id`, `supported_intents()`, `required_binaries()`, `diagnose()`, `propose_actions()`, and `verify()` (calling `ExecutionService.execute()`—never `subprocess` directly).
+3. Register the worker in `laptop/api/dependencies.py`.

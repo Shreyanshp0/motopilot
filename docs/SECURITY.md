@@ -20,8 +20,16 @@
 7. **Network & API Safety**: Defaults to `127.0.0.1:8765` with `require_auth: true`. Non-loopback hosts are rejected by config validation if `require_auth: false`.
 8. **Bounded Execution**: Process groups (`start_new_session=True`) are terminated with `SIGTERM` then `SIGKILL` on timeout or cancellation; stdout/stderr are capped at `max_output_bytes`.
 
-## 3. Current Security Limitations
+## 3. Polkit Privilege Boundary (`laptop/security/privilege.py`)
 
-- Repair actions (Level 2/3) for Bluetooth and other workers are not yet registered; only read-only Level 0 Bluetooth diagnostics are active.
+Privileged operations (`bluetooth.service.start`, `bluetooth.service.restart`) use `pkexec` via a narrow `PrivilegePolicy` allowlist and are **disabled by default (`polkit_enabled=False`)** until a Fedora Polkit rule is explicitly installed and verified.
+
+### Future Fedora Polkit Rule Installation / Removal (Manual)
+- **Install**: Place a scoped `.rules` file in `/etc/polkit-1/rules.d/50-motopilot.rules` allowing only the specific `systemd` unit actions for the MotoPilot user.
+- **Remove**: `sudo rm -f /etc/polkit-1/rules.d/50-motopilot.rules`
+
+## 4. Current Security Limitations
+
+- `polkit_enabled` is `False` by default; `bluetooth.service.start` and `bluetooth.service.restart` are blocked unless explicitly enabled.
 - `MOTOPILOT_API_TOKEN` must be provided via environment or app factory for authenticated API requests.
-- `polkit` / privileged helper integration is not yet implemented.
+- Wi-Fi and VPN repair operations are not implemented.

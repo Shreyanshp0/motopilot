@@ -19,6 +19,6 @@ MotoPilot pairs a mobile AI inference node (Motorola Moto G9 Power running Termu
 - **Security & Config Hardening** (`laptop/core/policy_engine.py`, `laptop/core/config.py`, `laptop/security/permissions.py`): Fail-closed authorization, dry-run never bypasses authorization, strict YAML type/range validation.
 - **Task Orchestrator** (`laptop/core/orchestrator.py`, `task_service.py`, `execution_service.py`): Full lifecycle orchestration, deduplication, approval gating, cancellation, and SSE event publishing.
 - **FastAPI Application** (`laptop/api/`): Modular routes (`/health`, `/workers`, `/tasks`, `/approvals`), Bearer auth + payload size middleware, Pydantic v2 schemas. *(Requires `fastapi` and `pydantic` installed to run.)*
-- **Bluetooth Diagnostic Worker** (`laptop/workers/bluetooth/`): Read-only diagnostics (`systemctl`, `rfkill`, `bluetoothctl`) with fault classification.
+- **Connectivity Worker** (`laptop/workers/connectivity/`): `ConnectivityWorker` with read-only Bluetooth diagnostics, controlled unprivileged repair (`unblock_bluetooth_radio`, `scan_bluetooth_devices`) + post-repair verification, Polkit-gated service actions (disabled by default), and Wi-Fi/VPN interface stubs.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for test commands and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the execution pipeline.
