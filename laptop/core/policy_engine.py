@@ -137,9 +137,16 @@ class PolicyEngine:
         Dry-run never bypasses authorization or approval requirements.
         """
         try:
-            defn, _, trusted_argv = operation_registry.build_command(
-                action.operation_name, action.parameters
-            )
+            defn = operation_registry.get(action.operation_name)
+            if defn.native_handler is not None:
+                validated_params = operation_registry.validate_parameters(
+                    action.operation_name, action.parameters
+                )
+                trusted_argv: tuple[str, ...] = ()
+            else:
+                defn, validated_params, trusted_argv = operation_registry.build_command(
+                    action.operation_name, action.parameters
+                )
         except OperationError as exc:
             raise AuthorizationError(f"Operation registry validation failed: {exc}") from exc
 
@@ -179,4 +186,6 @@ class PolicyEngine:
             max_output_bytes=min(defn.max_output_bytes, self._config.execution.max_output_bytes),
             dry_run=decision.dry_run,
             approval_token_id=approval_token_id,
+            is_native=(defn.native_handler is not None),
+            parameters=validated_params,
         )

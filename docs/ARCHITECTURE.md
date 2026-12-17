@@ -58,6 +58,10 @@ Terminal states: `COMPLETED`, `FAILED`, `CANCELLED`, `REQUIRES_MANUAL_INTERVENTI
 - `connectivity/`: First subsystem worker (`ConnectivityWorker`):
   - **Implemented**: Bluetooth diagnostics (`diagnose_bluetooth`, `check_bluetooth_status`, `list_bluetooth_devices`, `check_bluetooth_service`) and controlled Bluetooth repairs (`repair_bluetooth`, `unblock_bluetooth_radio`, `scan_bluetooth_devices`, plus Polkit-gated `start_bluetooth_service` / `restart_bluetooth_service`).
   - **Interfaces only (planned)**: `connectivity/wifi/` (`WiFiInterface`) and `connectivity/vpn/` (`VPNInterface`).
+- `system/`: `SystemWorker` (`worker_id="system"`, disabled by default in `configs/workers.yaml` via `workers.system.enabled: false`):
+  - **Implemented (READ_ONLY)**: `get_system_info`, `check_cpu_usage` (bounded `sample_interval_ms` 100–1000 ms via `/proc/stat`, `/proc/cpuinfo`, `os.getloadavg()`), `check_memory_usage` (`/proc/meminfo` preferring `MemAvailable`), `check_system_uptime` (`/proc/uptime`), `check_os_info` (`/etc/os-release`, `os.uname()`).
+  - **Native Diagnostic Execution**: Registered `READ_ONLY` `OperationDefinition`s with `native_handler` run through `PolicyEngine.authorize_execution()` and `ExecutionService._run_native()` with timeouts, bounded JSON output, and audit logging.
+  - **Partial Failure**: `get_system_info` reports per-subsystem `DiagnosticFinding`s and preserves successful findings if one collector fails.
 
 ### Adding a New Worker (Minimal Example)
 

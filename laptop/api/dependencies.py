@@ -21,6 +21,7 @@ from laptop.storage.database import Database
 from laptop.storage.task_repository import TaskRepository
 from laptop.workers.base import WorkerRegistry
 from laptop.workers.connectivity import ConnectivityWorker, register_bluetooth_operations
+from laptop.workers.system import SystemWorker, register_system_operations
 
 
 @dataclass
@@ -52,6 +53,7 @@ def build_container(
 
     op_reg = OperationRegistry()
     register_bluetooth_operations(op_reg)
+    register_system_operations(op_reg)
     op_reg.freeze()
 
     policy = PolicyEngine(config.permissions)
@@ -62,6 +64,9 @@ def build_container(
     conn_cfg = config.workers.workers.get("connectivity") or config.workers.workers.get("bluetooth")
     if conn_cfg is not None and conn_cfg.enabled:
         worker_reg.register(ConnectivityWorker(exec_svc, op_reg))
+    sys_cfg = config.workers.workers.get("system")
+    if sys_cfg is not None and sys_cfg.enabled:
+        worker_reg.register(SystemWorker(exec_svc, op_reg))
 
     task_svc = TaskService(task_repo, audit_repo)
     orchestrator = Orchestrator(

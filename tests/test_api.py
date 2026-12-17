@@ -174,7 +174,7 @@ class TestFastAPIApp(unittest.TestCase):
                 self.assertEqual(h.status_code, 200)
                 self.assertEqual(h.json()["status"], "ok")
                 self.assertEqual(h.json()["workers_registered"], 1)
-                self.assertEqual(h.json()["operations_registered"], 8)
+                self.assertEqual(h.json()["operations_registered"], 12)
                 self.assertTrue(container.operation_registry.is_frozen)
                 conn = container.worker_registry.get("connectivity")
                 self.assertEqual(

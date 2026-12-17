@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 
 class ExecutionError(RuntimeError):
@@ -11,7 +12,7 @@ class ExecutionError(RuntimeError):
 
 @dataclass(frozen=True)
 class ExecutionAuthorization:
-    """Explicit authorization proof required by CommandRunner before running any command."""
+    """Explicit authorization proof required before running any command or native handler."""
 
     task_id: str
     action_id: str
@@ -22,3 +23,5 @@ class ExecutionAuthorization:
     max_output_bytes: int
     dry_run: bool = False
     approval_token_id: str | None = None
+    is_native: bool = False
+    parameters: dict[str, Any] = field(default_factory=dict)

@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from laptop.core.operation_models import OperationDefinition, OperationError
+from laptop.core.operation_models import (
+    NativeDiagnosticHandler,
+    OperationDefinition,
+    OperationError,
+)
 
 
 class OperationRegistry:
@@ -78,6 +82,8 @@ class OperationRegistry:
     ) -> tuple[OperationDefinition, dict[str, Any], tuple[str, ...]]:
         """Validate parameters and build a trusted argument array."""
         defn = self.get(operation_id)
+        if defn.command_builder is None:
+            raise OperationError(f"Operation '{operation_id}' is a native handler, not a command")
         validated = self.validate_parameters(operation_id, parameters)
         argv = defn.command_builder(validated)
         if not isinstance(argv, tuple) or not argv:
@@ -90,3 +96,13 @@ class OperationRegistry:
                     f"Invalid command argument generated for '{operation_id}'"
                 )
         return defn, validated, argv
+
+    def resolve_native_handler(
+        self, operation_id: str, parameters: dict[str, Any] | None = None
+    ) -> tuple[OperationDefinition, dict[str, Any], NativeDiagnosticHandler]:
+        """Validate parameters and return the trusted native diagnostic handler."""
+        defn = self.get(operation_id)
+        if defn.native_handler is None:
+            raise OperationError(f"Operation '{operation_id}' is not a native diagnostic handler")
+        validated = self.validate_parameters(operation_id, parameters)
+        return defn, validated, defn.native_handler
