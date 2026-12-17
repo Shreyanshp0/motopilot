@@ -1,4 +1,4 @@
-"""Abstract worker interface and worker registry."""
+"""Abstract worker contract and capability metadata."""
 
 from __future__ import annotations
 
@@ -13,17 +13,82 @@ from laptop.core.models import (
     TaskRecord,
     VerificationResult,
 )
+from laptop.security.permissions import PermissionLevel
 
 
 class WorkerError(ValueError):
-    """Raised on worker registration, lookup, or parameter validation errors."""
+    """Raised on worker registration, lookup, availability, or parameter validation errors."""
 
 
-class BaseWorker(ABC):
-    """Interface that every domain worker module must implement."""
+@dataclass(frozen=True)
+class WorkerCapability:
+    """Structured metadata describing a registered worker's capabilities and availability."""
 
     name: str
     description: str
+    supported_intents: tuple[str, ...]
+    worker_id: str = ""
+    operation_ids: tuple[str, ...] = ()
+    required_permissions: tuple[PermissionLevel, ...] = (PermissionLevel.READ_ONLY,)
+    supported_platforms: tuple[str, ...] = ("linux",)
+    required_binaries: tuple[str, ...] = ()
+    available: bool = True
+    unavailable_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.worker_id:
+            object.__setattr__(self, "worker_id", self.name)
+
+
+class BaseWorker(ABC):
+    """Interface that every domain/subsystem worker module must implement."""
+
+    name: str
+    description: str
+
+    @property
+    def worker_id(self) -> str:
+        """Stable unique identifier for this worker."""
+        return self.name
+
+    def supported_platforms(self) -> tuple[str, ...]:
+        """Platforms supported by this worker (e.g., ('linux',))."""
+        return ("linux",)
+
+    def required_binaries(self) -> tuple[str, ...]:
+        """External executables required for this worker's operations."""
+        return ()
+
+    def declared_operations(self) -> tuple[str, ...]:
+        """Operation IDs registered and used by this worker."""
+        return ()
+
+    def required_permissions(self) -> tuple[PermissionLevel, ...]:
+        """Permission levels this worker may request."""
+        return (PermissionLevel.READ_ONLY,)
+
+    def capabilities(
+        self,
+        available: bool = True,
+        unavailable_reason: str | None = None,
+    ) -> WorkerCapability:
+        """Return structured capability metadata for discovery and API exposure."""
+        return WorkerCapability(
+            worker_id=self.worker_id,
+            name=self.name,
+            description=self.description,
+            supported_intents=self.supported_intents(),
+            operation_ids=self.declared_operations(),
+            required_permissions=self.required_permissions(),
+            supported_platforms=self.supported_platforms(),
+            required_binaries=self.required_binaries(),
+            available=available,
+            unavailable_reason=unavailable_reason,
+        )
+
+    def can_handle(self, intent: str) -> bool:
+        """Return True if this worker handles the given intent."""
+        return intent in self.supported_intents()
 
     @abstractmethod
     def supported_intents(self) -> tuple[str, ...]:
@@ -45,6 +110,14 @@ class BaseWorker(ABC):
     ) -> list[ProposedAction]:
         """Propose predefined actions based on diagnostic findings."""
 
+    def plan(
+        self,
+        task: TaskRecord,
+        findings: list[DiagnosticFinding],
+    ) -> list[ProposedAction]:
+        """Plan actions for a task given diagnostic context."""
+        return self.propose_actions(task, findings)
+
     @abstractmethod
     def execute_action(self, action: ProposedAction, dry_run: bool = False) -> ActionResult:
         """Execute an authorized predefined action (or simulate if dry_run=True)."""
@@ -57,59 +130,16 @@ class BaseWorker(ABC):
     ) -> VerificationResult:
         """Verify system state after action execution."""
 
+    def rollback(
+        self,
+        task: TaskRecord,
+        action: ProposedAction,
+        result: ActionResult,
+    ) -> ActionResult | None:
+        """Optional safe inverse for an executed action; None when no safe rollback exists."""
+        return None
 
-@dataclass(frozen=True)
-class WorkerCapability:
-    """Serializable summary of a registered worker."""
 
-    name: str
-    description: str
-    supported_intents: tuple[str, ...]
+from laptop.workers.registry import WorkerRegistry
 
-
-class WorkerRegistry:
-    """Registry mapping worker names and intents to BaseWorker instances."""
-
-    def __init__(self) -> None:
-        self._workers: dict[str, BaseWorker] = {}
-        self._intent_index: dict[str, str] = {}
-
-    def register(self, worker: BaseWorker) -> None:
-        """Register a worker and index its supported intents."""
-        if worker.name in self._workers:
-            raise WorkerError(f"Worker '{worker.name}' is already registered")
-        intents = worker.supported_intents()
-        for intent in intents:
-            if intent in self._intent_index:
-                existing = self._intent_index[intent]
-                raise WorkerError(
-                    f"Intent '{intent}' already claimed by worker '{existing}'"
-                )
-        self._workers[worker.name] = worker
-        for intent in intents:
-            self._intent_index[intent] = worker.name
-
-    def get(self, name: str) -> BaseWorker:
-        """Get a worker by name or raise WorkerError."""
-        worker = self._workers.get(name)
-        if worker is None:
-            raise WorkerError(f"Unknown worker: '{name}'")
-        return worker
-
-    def resolve_intent(self, intent: str) -> BaseWorker:
-        """Resolve an intent to its responsible worker or raise WorkerError."""
-        worker_name = self._intent_index.get(intent)
-        if worker_name is None:
-            raise WorkerError(f"No worker registered for intent: '{intent}'")
-        return self._workers[worker_name]
-
-    def list_capabilities(self) -> list[WorkerCapability]:
-        """Return capabilities for all registered workers."""
-        return [
-            WorkerCapability(
-                name=w.name,
-                description=w.description,
-                supported_intents=w.supported_intents(),
-            )
-            for w in self._workers.values()
-        ]
+__all__ = ["BaseWorker", "WorkerCapability", "WorkerError", "WorkerRegistry"]

@@ -101,6 +101,37 @@ class TestWorkerRegistry(unittest.TestCase):
         self.assertTrue(res.success)
         self.assertTrue(res.dry_run)
 
+    def test_platform_and_dependency_availability_checks(self) -> None:
+        class LinuxOnlyWorker(DummyWorker):
+            name = "linux_bt"
+
+            def required_binaries(self) -> tuple[str, ...]:
+                return ("bluetoothctl", "rfkill")
+
+        # Unsupported platform marks unavailable and blocks resolve_intent
+        reg_win = WorkerRegistry(platform_name="win32", which_fn=lambda _: "/usr/bin/x")
+        reg_win.register(LinuxOnlyWorker())
+        self.assertFalse(reg_win.is_available("linux_bt"))
+        self.assertEqual(reg_win.match_capabilities(available_only=True), [])
+        with self.assertRaises(WorkerError):
+            reg_win.resolve_intent("dummy_check")
+
+        # Missing binary marks unavailable and raises if require_available=True
+        reg_missing = WorkerRegistry(
+            platform_name="linux",
+            which_fn=lambda b: "/usr/bin/rfkill" if b == "rfkill" else None,
+        )
+        reg_missing.register(LinuxOnlyWorker())
+        self.assertFalse(reg_missing.is_available("linux_bt"))
+        caps = reg_missing.list_capabilities()
+        self.assertIn("bluetoothctl", caps[0].unavailable_reason or "")
+        with self.assertRaises(WorkerError):
+            reg_missing.register(DummyWorker())  # intent conflict still rejected
+
+        reg_strict = WorkerRegistry(platform_name="linux", which_fn=lambda _: None)
+        with self.assertRaises(WorkerError):
+            reg_strict.register(LinuxOnlyWorker(), require_available=True)
+
 
 if __name__ == "__main__":
     unittest.main()
