@@ -11,6 +11,7 @@ from laptop.core.operation_models import OperationError
 from laptop.core.operation_registry import OperationRegistry
 from laptop.execution.execution_models import ExecutionAuthorization
 from laptop.security.permissions import ApprovalError, ApprovalToken, PermissionLevel
+from laptop.security.privilege import PrivilegePolicy
 
 
 class AuthorizationError(PermissionError):
@@ -42,10 +43,15 @@ class PolicyDecision:
 class PolicyEngine:
     """Evaluates proposed worker actions against PermissionsConfig (fail-closed)."""
 
-    def __init__(self, config: PermissionsConfig) -> None:
+    def __init__(
+        self,
+        config: PermissionsConfig,
+        privilege_policy: PrivilegePolicy | None = None,
+    ) -> None:
         self._config = config
         self._allowlist = frozenset(config.level_1_allowlist)
         self._prohibited = frozenset(config.prohibited_operations)
+        self._privilege = privilege_policy or PrivilegePolicy(polkit_enabled=False)
 
     def evaluate(
         self, action: ProposedAction, dry_run_override: bool | None = None
@@ -63,6 +69,15 @@ class PolicyEngine:
                 requires_approval=False,
                 dry_run=dry_run,
                 reason=f"Operation '{action.operation_name}' is unconditionally prohibited",
+            )
+
+        priv_ok, priv_reason = self._privilege.check_allowed(action.operation_name)
+        if not priv_ok:
+            return PolicyDecision(
+                allowed=False,
+                requires_approval=False,
+                dry_run=dry_run,
+                reason=priv_reason,
             )
 
         level = action.permission_level

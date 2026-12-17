@@ -20,7 +20,7 @@ from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database
 from laptop.storage.task_repository import TaskRepository
 from laptop.workers.base import WorkerRegistry
-from laptop.workers.bluetooth import BluetoothWorker, register_bluetooth_operations
+from laptop.workers.connectivity import ConnectivityWorker, register_bluetooth_operations
 
 
 @dataclass
@@ -59,9 +59,9 @@ def build_container(
     exec_svc = ExecutionService(op_reg, policy, runner, approval_repo, audit_repo, task_repo)
 
     worker_reg = WorkerRegistry()
-    bt_cfg = config.workers.workers.get("bluetooth")
-    if bt_cfg is not None and bt_cfg.enabled:
-        worker_reg.register(BluetoothWorker(exec_svc, op_reg))
+    conn_cfg = config.workers.workers.get("connectivity") or config.workers.workers.get("bluetooth")
+    if conn_cfg is not None and conn_cfg.enabled:
+        worker_reg.register(ConnectivityWorker(exec_svc, op_reg))
 
     task_svc = TaskService(task_repo, audit_repo)
     orchestrator = Orchestrator(
