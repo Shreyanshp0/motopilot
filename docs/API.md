@@ -16,3 +16,6 @@ Implemented in `laptop/api/` (requires `fastapi` and `pydantic` installed).
 - `GET /tasks/{task_id}/events` — Stream task state transitions via Server-Sent Events (`text/event-stream`).
 - `GET /tasks/{task_id}/approvals` — List approval tokens associated with a task.
 - `POST /approvals/{token_id}/decision` — Submit `{ "approved": bool, "decided_by": "..." }` to approve or reject a pending token and resume/cancel the task.
+- `GET /mobile/health` — Check Android Mobile Worker reachability (`503` if disabled or disconnected).
+- `GET /mobile/capabilities` — Retrieve Android Mobile Worker capabilities (`X-MotoPilot-Token` via `MOTOPILOT_MOBILE_TOKEN`).
+- `GET /mobile/device/status` — Retrieve Android model, Android version, memory/swap, storage, and battery status.

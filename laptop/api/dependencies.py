@@ -16,6 +16,7 @@ from laptop.core.policy_engine import PolicyEngine
 from laptop.core.task_service import TaskService
 from laptop.execution.command_runner import CommandRunner
 from laptop.execution.native_runner import NativeRunner
+from laptop.integrations.mobile_worker import MobileWorkerClient
 from laptop.integrations.phonebox import PhoneBoxClient
 from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
@@ -37,6 +38,7 @@ class AppContainer:
     audit_repo: AuditRepository
     task_service: TaskService
     orchestrator: Orchestrator
+    mobile_worker_client: MobileWorkerClient | None = None
 
 
 def build_container(
@@ -94,6 +96,18 @@ def build_container(
     if sys_cfg is not None and sys_cfg.enabled:
         worker_reg.register(SystemWorker(exec_svc, op_reg, phonebox_client=pb_client))
 
+    mw_cfg = config.workers.integrations.mobile_worker
+    mw_client = (
+        MobileWorkerClient(
+            base_url=mw_cfg.base_url,
+            token=mw_cfg.token,
+            timeout_seconds=float(mw_cfg.timeout_seconds),
+            max_response_bytes=mw_cfg.max_response_bytes,
+        )
+        if mw_cfg.enabled
+        else None
+    )
+
     task_svc = TaskService(task_repo, audit_repo)
     orchestrator = Orchestrator(
         worker_reg, policy, exec_svc, task_svc, task_repo, approval_repo, audit_repo
@@ -108,6 +122,7 @@ def build_container(
         audit_repo=audit_repo,
         task_service=task_svc,
         orchestrator=orchestrator,
+        mobile_worker_client=mw_client,
     )
 
 

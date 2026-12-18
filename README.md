@@ -20,5 +20,6 @@ MotoPilot pairs a mobile AI inference node (Motorola Moto G9 Power running Termu
 - **Task Orchestrator** (`laptop/core/orchestrator.py`, `task_service.py`, `execution_service.py`): Full lifecycle orchestration, deduplication, approval gating, cancellation, and SSE event publishing.
 - **FastAPI Application** (`laptop/api/`): Modular routes (`/health`, `/workers`, `/tasks`, `/approvals`), Bearer auth + payload size middleware, Pydantic v2 schemas. *(Requires `fastapi` and `pydantic` installed to run.)*
 - **Connectivity Worker** (`laptop/workers/connectivity/`): `ConnectivityWorker` with read-only Bluetooth diagnostics, controlled unprivileged repair (`unblock_bluetooth_radio`, `scan_bluetooth_devices`) + post-repair verification, Polkit-gated service actions (disabled by default), and Wi-Fi/VPN interface stubs.
+- **Android Mobile Worker Integration** (`laptop/integrations/mobile_worker/`): Read-only HTTPX client over ADB forwarding (`adb forward tcp:8787 tcp:8787`) and `/mobile/{health,capabilities,device/status}` endpoints using `MOTOPILOT_MOBILE_TOKEN`.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for test commands and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the execution pipeline.

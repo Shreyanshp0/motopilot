@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from laptop.integrations.mobile_worker.client import validate_mobile_loopback_url
+from laptop.integrations.mobile_worker.exceptions import MobileWorkerSecurityError
 from laptop.integrations.phonebox.client import validate_loopback_url
 from laptop.integrations.phonebox.exceptions import PhoneBoxSecurityError
 
@@ -83,8 +86,18 @@ class PhoneBoxConfig:
 
 
 @dataclass(frozen=True)
+class MobileWorkerConfig:
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:8787"
+    token: str | None = None
+    timeout_seconds: int = 5
+    max_response_bytes: int = 1048576
+
+
+@dataclass(frozen=True)
 class IntegrationsConfig:
     phonebox: PhoneBoxConfig = field(default_factory=PhoneBoxConfig)
+    mobile_worker: MobileWorkerConfig = field(default_factory=MobileWorkerConfig)
 
 
 @dataclass(frozen=True)
@@ -286,11 +299,40 @@ def load_workers_config(path: Path) -> WorkersConfig:
         ),
     )
 
+    mw_raw = _require_mapping(integ_raw.get("mobile_worker", {}), "integrations.mobile_worker")
+    if "token" in mw_raw:
+        raise ConfigError(
+            "integrations.mobile_worker.token must not be stored in YAML; "
+            "use MOTOPILOT_MOBILE_TOKEN"
+        )
+    mw_url = _require_str(
+        mw_raw.get("base_url", "http://127.0.0.1:8787"),
+        "integrations.mobile_worker.base_url",
+    )
+    try:
+        mw_url = validate_mobile_loopback_url(mw_url)
+    except MobileWorkerSecurityError as exc:
+        raise ConfigError(str(exc)) from exc
+
+    env_token = os.environ.get("MOTOPILOT_MOBILE_TOKEN", "").strip() or None
+    mobile_worker = MobileWorkerConfig(
+        enabled=_require_bool(mw_raw.get("enabled", False), "integrations.mobile_worker.enabled"),
+        base_url=mw_url,
+        token=env_token,
+        timeout_seconds=_require_positive_int(
+            mw_raw.get("timeout_seconds", 5), "integrations.mobile_worker.timeout_seconds"
+        ),
+        max_response_bytes=_require_positive_int(
+            mw_raw.get("max_response_bytes", 1048576),
+            "integrations.mobile_worker.max_response_bytes",
+        ),
+    )
+
     return WorkersConfig(
         version=version,
         mobile=mobile,
         workers=workers,
-        integrations=IntegrationsConfig(phonebox=phonebox),
+        integrations=IntegrationsConfig(phonebox=phonebox, mobile_worker=mobile_worker),
     )
 
 

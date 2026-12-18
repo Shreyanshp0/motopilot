@@ -37,3 +37,8 @@ integrations:
     timeout_seconds: 3
     snapshot_max_age_seconds: 5
     max_response_bytes: 1048576
+  mobile_worker:
+    enabled: true
+    base_url: "http://127.0.0.1:8787"
+    timeout_seconds: 5
+    max_response_bytes: 1048576

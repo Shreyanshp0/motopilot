@@ -32,4 +32,5 @@ Privileged operations (`bluetooth.service.start`, `bluetooth.service.restart`) u
 
 - `polkit_enabled` is `False` by default; `bluetooth.service.start` and `bluetooth.service.restart` are blocked unless explicitly enabled.
 - `MOTOPILOT_API_TOKEN` must be provided via environment or app factory for authenticated API requests.
+- `MOTOPILOT_MOBILE_TOKEN` is loaded exclusively from the environment (never YAML/logs/API responses) for Android Mobile Worker `/capabilities` and `/device/status` (`X-MotoPilot-Token`). `mobile_worker` is read-only `GET` over loopback HTTP (`127.0.0.1:8787`), rejects redirects and non-loopback URLs, and `/ai/chat` is not integrated.
 - Wi-Fi and VPN repair operations are not implemented.

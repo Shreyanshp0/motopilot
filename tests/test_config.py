@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from laptop.core.config import ConfigError, load_app_config, load_permissions_config
+from laptop.core.config import (
+    ConfigError,
+    load_app_config,
+    load_permissions_config,
+    load_workers_config,
+)
 
 
 class TestConfigLoading(unittest.TestCase):
@@ -61,6 +68,38 @@ class TestConfigLoading(unittest.TestCase):
             )
             with self.assertRaises(ConfigError):
                 load_permissions_config(bad_net)
+
+    def test_mobile_worker_config_defaults_validation_and_env_token(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Disabled by default when omitted
+            minimal = Path(tmpdir) / "minimal.yaml"
+            minimal.write_text("version: 1\n", encoding="utf-8")
+            cfg_min = load_workers_config(minimal)
+            self.assertFalse(cfg_min.integrations.mobile_worker.enabled)
+            self.assertEqual(cfg_min.integrations.mobile_worker.base_url, "http://127.0.0.1:8787")
+
+            # Token in YAML is rejected
+            with_tok = Path(tmpdir) / "tok.yaml"
+            with_tok.write_text(
+                'version: 1\nintegrations:\n  mobile_worker:\n    token: "secret"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_workers_config(with_tok)
+
+            # Non-loopback URL rejected
+            bad_url = Path(tmpdir) / "bad_url.yaml"
+            bad_url.write_text(
+                'version: 1\nintegrations:\n  mobile_worker:\n    base_url: "http://192.168.1.20:8787"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_workers_config(bad_url)
+
+            # Env token loaded cleanly
+            with patch.dict(os.environ, {"MOTOPILOT_MOBILE_TOKEN": "mob-secret-123"}):
+                cfg_env = load_workers_config(minimal)
+                self.assertEqual(cfg_env.integrations.mobile_worker.token, "mob-secret-123")
 
 
 if __name__ == "__main__":
