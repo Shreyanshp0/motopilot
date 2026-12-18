@@ -92,6 +92,24 @@ class TestMobileWorkerClient(unittest.TestCase):
         self.assertEqual(status.battery.percentage, 85)
         self.assertEqual(status.memory.total_bytes, 3800000000)
 
+        # Live Android payload uses `device` and `android`
+        live_client = MobileWorkerClient(
+            token="secret-mob-tok",
+            transport=_mock_transport(
+                lambda _r: httpx.Response(
+                    200,
+                    json={
+                        "device": "moto g(9) power",
+                        "android": "11",
+                        "memory": {"total_bytes": 3800000000},
+                    },
+                )
+            ),
+        )
+        live_status = asyncio.run(live_client.get_device_status())
+        self.assertEqual(live_status.model, "moto g(9) power")
+        self.assertEqual(live_status.android_version, "11")
+
     def test_auth_errors_and_missing_token(self) -> None:
         c_no_tok = MobileWorkerClient(
             token=None,

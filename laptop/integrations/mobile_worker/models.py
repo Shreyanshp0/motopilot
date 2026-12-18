@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class MobileHealthResponse(BaseModel):
@@ -51,10 +51,16 @@ class MobileBatteryStatus(BaseModel):
 
 
 class MobileDeviceStatusResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
-    model: str | None = None
-    android_version: str | None = None
+    model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("device", "model"),
+    )
+    android_version: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("android", "android_version"),
+    )
     memory: MobileMemoryStatus = Field(default_factory=MobileMemoryStatus)
     storage: MobileStorageStatus = Field(default_factory=MobileStorageStatus)
     battery: MobileBatteryStatus = Field(default_factory=MobileBatteryStatus)

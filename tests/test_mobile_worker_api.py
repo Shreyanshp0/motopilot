@@ -72,8 +72,8 @@ class TestMobileWorkerAPI(unittest.TestCase):
             return httpx.Response(
                 200,
                 json={
-                    "model": "Moto G9 Power",
-                    "android_version": "11",
+                    "device": "moto g(9) power",
+                    "android": "11",
                     "memory": {"total_bytes": 3800000000, "available_bytes": 1600000000},
                     "storage": {"total_bytes": 64000000000, "free_bytes": 25000000000},
                     "battery": {"health": "good", "status": "discharging", "percentage": 72},
@@ -101,7 +101,8 @@ class TestMobileWorkerAPI(unittest.TestCase):
 
                 d = client.get("/mobile/device/status", headers=headers)
                 self.assertEqual(d.status_code, 200)
-                self.assertEqual(d.json()["model"], "Moto G9 Power")
+                self.assertEqual(d.json()["model"], "moto g(9) power")
+                self.assertEqual(d.json()["android_version"], "11")
                 self.assertEqual(d.json()["battery"]["percentage"], 72)
                 self.assertNotIn("mob-secret", d.text)
             finally:
