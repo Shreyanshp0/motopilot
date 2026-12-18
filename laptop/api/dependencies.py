@@ -23,7 +23,11 @@ from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database
 from laptop.storage.objective_repository import ObjectiveRepository
+from laptop.storage.plan_repository import PlanRepository
 from laptop.storage.task_repository import TaskRepository
+from laptop.supervisor.capability_resolver import CapabilityResolver
+from laptop.supervisor.planner import DeterministicPlanner
+from laptop.supervisor.service import SupervisorService
 from laptop.workers.base import WorkerRegistry
 from laptop.workers.connectivity import ConnectivityWorker, register_bluetooth_operations
 from laptop.workers.system import SystemWorker, register_system_operations
@@ -42,6 +46,8 @@ class AppContainer:
     orchestrator: Orchestrator
     objective_repo: ObjectiveRepository | None = None
     objective_service: ObjectiveService | None = None
+    plan_repo: PlanRepository | None = None
+    supervisor_service: SupervisorService | None = None
     mobile_worker_client: MobileWorkerClient | None = None
 
 
@@ -114,6 +120,15 @@ def build_container(
 
     objective_repo = ObjectiveRepository(db, task_repo=task_repo)
     objective_service = ObjectiveService(objective_repo, task_repo, audit_repo)
+    plan_repo = PlanRepository(db)
+    capability_resolver = CapabilityResolver(worker_reg)
+    supervisor_service = SupervisorService(
+        objective_repo=objective_repo,
+        plan_repo=plan_repo,
+        capability_resolver=capability_resolver,
+        planner=DeterministicPlanner(),
+        audit_repo=audit_repo,
+    )
 
     task_svc = TaskService(
         task_repo,
@@ -135,6 +150,8 @@ def build_container(
         orchestrator=orchestrator,
         objective_repo=objective_repo,
         objective_service=objective_service,
+        plan_repo=plan_repo,
+        supervisor_service=supervisor_service,
         mobile_worker_client=mw_client,
     )
 

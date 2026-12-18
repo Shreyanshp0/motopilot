@@ -22,3 +22,5 @@ Implemented in `laptop/api/` (requires `fastapi` and `pydantic` installed).
 - `POST /objectives` / `GET /objectives` / `GET /objectives/{objective_id}` / `PATCH /objectives/{objective_id}` — Create, list, inspect, and update persistent objectives.
 - `POST /objectives/{objective_id}/{start,pause,resume,cancel}` — Manage objective lifecycle transitions.
 - `GET /objectives/{objective_id}/tasks` / `POST /objectives/{objective_id}/tasks/{task_id}` / `DELETE /objectives/{objective_id}/tasks/{task_id}` — List, attach, and detach tasks.
+- `POST /objectives/{objective_id}/plans` / `GET /objectives/{objective_id}/plans` — Generate and list `ExecutionPlan`s for an objective.
+- `GET /plans/{plan_id}` / `POST /plans/{plan_id}/validate` — Retrieve and validate an `ExecutionPlan`.

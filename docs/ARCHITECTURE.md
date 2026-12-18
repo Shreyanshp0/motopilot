@@ -40,6 +40,7 @@ SQLite is configured with `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL
 - `approvals`: Expiring single-use tokens bound to `(task_id, action_id, operation_hash)`.
 - `audit_events`: Immutable security and execution audit trail.
 - `objectives` & `objective_tasks` (`002_objectives.sql`): Persistent user-defined goals (`pending`, `active`, `paused`, `completed`, `failed`, `cancelled`) and ordered links to existing `tasks` (`PRIMARY KEY (objective_id, task_id)`).
+- `execution_plans` & `execution_plan_steps` (`003_execution_plans.sql`): Persistent `ExecutionPlan` versions (`UNIQUE (objective_id, version)`) and ordered `PlanStep`s (`UNIQUE (plan_id, step_order)`).
 - `schema_migrations`: Tracks applied `.sql` migration files.
 
 ## 3. Task & Objective State Machines
@@ -57,6 +58,12 @@ pending -> active <-> paused -> completed | failed | cancelled
 ```
 
 Progress (`0–100`) is computed deterministically from linked task states (`COMPLETED=100`, `VERIFYING=85`, `EXECUTING=60`, `AWAITING_APPROVAL=45`, `DIAGNOSING=30`, `PLANNING=20`, `VALIDATING=10`, `CREATED/FAILED/CANCELLED=0`). On restart, paused/active objectives and task links are restored from SQLite without re-running interrupted tasks.
+
+## 3.1 Model-Independent Supervisor (`laptop/supervisor/`)
+
+- `CapabilityResolver`: Reads available `WorkerCapability` metadata from `WorkerRegistry` and validates step parameters via each worker's `validate_parameters()`.
+- `BasePlanner` / `DeterministicPlanner`: Maps objectives to structured `ExecutionPlan`s (replaceable by an LLM planner in M3.2).
+- `SupervisorService`: Coordinates objective lookup, capability discovery, topological dependency validation (rejecting self/missing/duplicate/cyclic dependencies), and `PlanRepository` persistence—never executing commands or bypassing `PolicyEngine`.
 
 ## 4. Modular Worker Architecture (`laptop/workers/`)
 
