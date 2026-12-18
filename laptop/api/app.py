@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from laptop.api.dependencies import AppContainer, build_container
 from laptop.api.middleware.authentication import AuthAndSizeMiddleware
-from laptop.api.routes import approvals, health, mobile, tasks, workers
+from laptop.api.routes import approvals, health, mobile, objectives, tasks, workers
 
 
 def create_app(
@@ -37,4 +37,5 @@ def create_app(
     app.include_router(tasks.router)
     app.include_router(approvals.router)
     app.include_router(mobile.router)
+    app.include_router(objectives.router)
     return app

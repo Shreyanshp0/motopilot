@@ -39,15 +39,24 @@ SQLite is configured with `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL
 - `action_results`: Exit codes, bounded stdout/stderr, duration, dry-run flag (`task_id` FK).
 - `approvals`: Expiring single-use tokens bound to `(task_id, action_id, operation_hash)`.
 - `audit_events`: Immutable security and execution audit trail.
+- `objectives` & `objective_tasks` (`002_objectives.sql`): Persistent user-defined goals (`pending`, `active`, `paused`, `completed`, `failed`, `cancelled`) and ordered links to existing `tasks` (`PRIMARY KEY (objective_id, task_id)`).
 - `schema_migrations`: Tracks applied `.sql` migration files.
 
-## 3. Task State Machine
+## 3. Task & Objective State Machines
 
 ```text
 CREATED -> VALIDATING -> PLANNING -> DIAGNOSING -> AWAITING_APPROVAL -> EXECUTING -> VERIFYING -> COMPLETED
 ```
 
 Terminal states: `COMPLETED`, `FAILED`, `CANCELLED`, `REQUIRES_MANUAL_INTERVENTION`.
+
+Objectives (`laptop/core/objective_service.py`) coordinate multiple tasks across restarts without executing commands directly:
+
+```text
+pending -> active <-> paused -> completed | failed | cancelled
+```
+
+Progress (`0–100`) is computed deterministically from linked task states (`COMPLETED=100`, `VERIFYING=85`, `EXECUTING=60`, `AWAITING_APPROVAL=45`, `DIAGNOSING=30`, `PLANNING=20`, `VALIDATING=10`, `CREATED/FAILED/CANCELLED=0`). On restart, paused/active objectives and task links are restored from SQLite without re-running interrupted tasks.
 
 ## 4. Modular Worker Architecture (`laptop/workers/`)
 

@@ -10,6 +10,7 @@ from fastapi import Depends, Request
 
 from laptop.core.config import AppConfig, load_app_config
 from laptop.core.execution_service import ExecutionService
+from laptop.core.objective_service import ObjectiveService
 from laptop.core.operation_registry import OperationRegistry
 from laptop.core.orchestrator import Orchestrator
 from laptop.core.policy_engine import PolicyEngine
@@ -21,6 +22,7 @@ from laptop.integrations.phonebox import PhoneBoxClient
 from laptop.storage.approval_repository import ApprovalRepository
 from laptop.storage.audit_repository import AuditRepository
 from laptop.storage.database import Database
+from laptop.storage.objective_repository import ObjectiveRepository
 from laptop.storage.task_repository import TaskRepository
 from laptop.workers.base import WorkerRegistry
 from laptop.workers.connectivity import ConnectivityWorker, register_bluetooth_operations
@@ -38,6 +40,8 @@ class AppContainer:
     audit_repo: AuditRepository
     task_service: TaskService
     orchestrator: Orchestrator
+    objective_repo: ObjectiveRepository | None = None
+    objective_service: ObjectiveService | None = None
     mobile_worker_client: MobileWorkerClient | None = None
 
 
@@ -108,7 +112,14 @@ def build_container(
         else None
     )
 
-    task_svc = TaskService(task_repo, audit_repo)
+    objective_repo = ObjectiveRepository(db, task_repo=task_repo)
+    objective_service = ObjectiveService(objective_repo, task_repo, audit_repo)
+
+    task_svc = TaskService(
+        task_repo,
+        audit_repo,
+        on_state_change=objective_service.on_task_state_changed,
+    )
     orchestrator = Orchestrator(
         worker_reg, policy, exec_svc, task_svc, task_repo, approval_repo, audit_repo
     )
@@ -122,6 +133,8 @@ def build_container(
         audit_repo=audit_repo,
         task_service=task_svc,
         orchestrator=orchestrator,
+        objective_repo=objective_repo,
+        objective_service=objective_service,
         mobile_worker_client=mw_client,
     )
 

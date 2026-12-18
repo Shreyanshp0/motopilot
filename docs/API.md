@@ -19,3 +19,6 @@ Implemented in `laptop/api/` (requires `fastapi` and `pydantic` installed).
 - `GET /mobile/health` — Check Android Mobile Worker reachability (`503` if disabled or disconnected).
 - `GET /mobile/capabilities` — Retrieve Android Mobile Worker capabilities (`X-MotoPilot-Token` via `MOTOPILOT_MOBILE_TOKEN`).
 - `GET /mobile/device/status` — Retrieve Android model, Android version, memory/swap, storage, and battery status.
+- `POST /objectives` / `GET /objectives` / `GET /objectives/{objective_id}` / `PATCH /objectives/{objective_id}` — Create, list, inspect, and update persistent objectives.
+- `POST /objectives/{objective_id}/{start,pause,resume,cancel}` — Manage objective lifecycle transitions.
+- `GET /objectives/{objective_id}/tasks` / `POST /objectives/{objective_id}/tasks/{task_id}` / `DELETE /objectives/{objective_id}/tasks/{task_id}` — List, attach, and detach tasks.

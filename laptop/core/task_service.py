@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import queue
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -26,9 +26,15 @@ class TaskEvent:
 class TaskService:
     """Manages task creation, deduplication, state persistence, and event streaming."""
 
-    def __init__(self, task_repo: TaskRepository, audit_repo: AuditRepository) -> None:
+    def __init__(
+        self,
+        task_repo: TaskRepository,
+        audit_repo: AuditRepository,
+        on_state_change: Callable[[str], None] | None = None,
+    ) -> None:
         self._tasks = task_repo
         self._audit = audit_repo
+        self._on_state_change = on_state_change
         self._lock = threading.Lock()
         self._subscribers: dict[str, list[queue.Queue[TaskEvent]]] = {}
 
@@ -61,6 +67,8 @@ class TaskService:
             details={"state": target.value, "reason": reason},
         )
         self.publish(task.task_id, "task.state_changed", target, {"reason": reason})
+        if self._on_state_change is not None:
+            self._on_state_change(task.task_id)
 
     def publish(
         self, task_id: str, event_type: str, state: TaskState, payload: dict[str, Any]
